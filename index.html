@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <title>Match</title>
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <!-- Фоновые световые пятна для Liquid Glass -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="blob blob-1"></div>
+    <div class="blob blob-2"></div>
+  </div>
+
+  <!-- Канвас для конфетти -->
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+
+  <main class="app">
+    <!-- ЭКРАН 1: СВАЙПЫ -->
+    <section id="screen-swipe" class="screen screen--active">
+      <div id="progress-bar" class="progress-bar" aria-label="Прогресс"></div>
+
+      <div id="card-deck" class="card-deck"></div>
+
+      <div class="actions">
+        <button id="btn-left" class="heart-btn glass" type="button" aria-label="Лайк">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <defs>
+              <linearGradient id="heartGradL" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FF4D79" />
+                <stop offset="100%" stop-color="#FF7AA2" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#heartGradL)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </button>
+
+        <button id="btn-right" class="heart-btn glass" type="button" aria-label="Лайк">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <defs>
+              <linearGradient id="heartGradR" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FF4D79" />
+                <stop offset="100%" stop-color="#FF7AA2" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#heartGradR)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ЭКРАН 2: MATCH -->
+    <section id="screen-match" class="screen">
+      <div class="match-wrap">
+        <div class="radar">
+          <div class="radar-ring radar-ring--outer"></div>
+          <div class="radar-ring radar-ring--inner"></div>
+
+          <div class="match-avatars">
+            <div class="avatar avatar--me">
+              <img id="match-my-avatar" alt="" />
+            </div>
+            <div class="avatar avatar--user" id="match-user-avatar-wrap">
+              <img id="match-user-avatar" alt="" />
+              <span id="match-user-fallback" class="avatar-fallback">❤</span>
+            </div>
+          </div>
+        </div>
+
+        <h1 class="match-title">It's a Match!</h1>
+        <p id="match-subtitle" class="match-subtitle">Совпадение было неизбежно</p>
+
+        <button id="btn-go-form" class="cta-btn" type="button">
+          <span class="cta-text">Заполнить анкету</span>
+          <span class="cta-arrow" aria-hidden="true">→</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- ЭКРАН 3: АНКЕТА -->
+    <section id="screen-form" class="screen">
+      <div class="form-card glass" id="form-container">
+        <h2 class="form-title">Твоя анкета</h2>
+
+        <form id="profile-form" novalidate>
+          <div class="form-row">
+            <div class="field">
+              <label for="input-age">Возраст</label>
+              <input id="input-age" name="age" type="number" inputmode="numeric" min="14" max="99" placeholder="22" required />
+            </div>
+            <div class="field">
+              <label for="input-city">Город</label>
+              <input id="input-city" name="city" type="text" placeholder="Малага" maxlength="60" required />
+            </div>
+          </div>
+
+          <div class="field">
+            <label for="input-about">Коротко о себе</label>
+            <textarea id="input-about" name="about" rows="3" maxlength="500" placeholder="Пара слов о тебе и твоём вайбе..." required></textarea>
+          </div>
+
+          <div class="field">
+            <label>Твоё фото</label>
+            <label class="upload-zone" id="upload-zone" for="input-photo">
+              <input id="input-photo" type="file" accept="image/*" hidden />
+              <img id="photo-preview" class="photo-preview" alt="" />
+              <div class="upload-placeholder" id="upload-placeholder">
+                <span class="upload-plus">+</span>
+                <span>Выбрать фото</span>
+              </div>
+              <button type="button" id="btn-remove-photo" class="remove-photo-btn" aria-label="Удалить фото">×</button>
+            </label>
+          </div>
+
+          <p id="form-error" class="form-error" role="alert"></p>
+
+          <button id="btn-submit" class="cta-btn cta-btn--full" type="submit">
+            <span class="btn-label">Отправить</span>
+            <span class="spinner" aria-hidden="true"></span>
+          </button>
+        </form>
+      </div>
+
+      <!-- Состояние после успешной отправки -->
+      <div class="form-card glass success-card" id="success-container" hidden>
+        <div class="success-icon">❤</div>
+        <h2 class="form-title">Анкета улетела!</h2>
+        <p class="match-subtitle">Если поймаем общий вайб — я напишу.</p>
+        <button id="btn-close-app" class="cta-btn cta-btn--full" type="button">
+          <span class="btn-label">Закрыть</span>
+        </button>
+      </div>
+    </section>
+  </main>
+
+  <script src="app.js"></script>
+</body>
+</html>
