@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style.css?v=4" />
+  <link rel="stylesheet" href="style.css?v=5" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true">
@@ -70,6 +70,10 @@
             <span class="btn-label">Отправить</span>
             <span class="spinner" aria-hidden="true"></span>
           </button>
+
+          <button id="btn-skip-form" class="subtle-link skip-btn" type="button">
+            Я пока не достоин Тимофея, хочу посвайпать
+          </button>
         </form>
       </div>
     </section>
@@ -100,6 +104,12 @@
           </svg>
         </button>
       </div>
+
+      <!-- Ненавязчивый тост при перезаходе, если анкета пропущена -->
+      <button id="revisit-toast" class="revisit-toast glass" type="button" aria-live="polite" hidden>
+        <span class="toast-dot" aria-hidden="true"></span>
+        <span class="toast-text">Напоминаем: Тимофей всё ещё не знает о твоём существовании</span>
+      </button>
 
       <div id="card-deck" class="card-deck"></div>
 
@@ -163,12 +173,16 @@
           <span class="cta-text">Листать дальше</span>
           <span class="cta-arrow" aria-hidden="true">→</span>
         </button>
+
+        <button id="btn-match-bait" class="subtle-link match-bait-btn" type="button" hidden>
+          Может, ты всё-таки хочешь поделиться контактом с Тимошкой?)
+        </button>
       </div>
     </section>
 
     <footer class="brand-credit">ПРИ ПОДДЕРЖКЕ PRIDE СКВАД</footer>
   </main>
 
-  <script src="app.js?v=4"></script>
+  <script src="app.js?v=5"></script>
 </body>
 </html>
