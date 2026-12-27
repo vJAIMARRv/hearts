@@ -18,6 +18,10 @@
   --radius-pill: 9999px;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 * {
   box-sizing: border-box;
   margin: 0;
@@ -36,7 +40,6 @@ html, body {
   -webkit-user-select: none;
 }
 
-/* Мягкие световые пятна на фоне */
 .ambient-bg {
   position: fixed;
   inset: 0;
@@ -78,7 +81,6 @@ html, body {
   z-index: 50;
 }
 
-/* Liquid Glass базовый класс */
 .glass {
   background: var(--glass-bg);
   backdrop-filter: blur(20px) saturate(180%);
@@ -87,7 +89,6 @@ html, body {
   box-shadow: var(--glass-shadow);
 }
 
-/* Контейнер приложения */
 .app {
   position: relative;
   z-index: 1;
@@ -95,18 +96,14 @@ html, body {
   max-width: 440px;
   height: var(--tg-viewport-stable-height, 100dvh);
   margin: 0 auto;
-  padding:
-    max(16px, env(safe-area-inset-top))
-    18px
-    max(20px, env(safe-area-inset-bottom));
 }
 
 .screen {
   position: absolute;
-  inset:
-    max(16px, env(safe-area-inset-top))
-    18px
-    max(20px, env(safe-area-inset-bottom));
+  top: max(14px, env(safe-area-inset-top));
+  left: 18px;
+  right: 18px;
+  bottom: max(38px, calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 34px));
   display: flex;
   flex-direction: column;
   opacity: 0;
@@ -121,20 +118,35 @@ html, body {
   transform: scale(1);
 }
 
-/* ================= ЭКРАН 1: СВАЙПЫ ================= */
+/* Ненавязчивая подпись снизу — гарантированно выше полоски жестов iOS */
+.brand-credit {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: max(16px, calc(var(--tg-safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)) + 10px));
+  z-index: 10;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  opacity: 0.48;
+  pointer-events: none;
+}
+
+/* ================= ЭКРАН 2: СВАЙПЫ ================= */
 .progress-bar {
   display: flex;
   gap: 8px;
-  padding: 4px 8px 14px;
+  padding: 2px 6px 10px;
 }
 
 .progress-pill {
   flex: 1;
   height: 4px;
   border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.5);
-  overflow: hidden;
-  transition: background 0.3s ease;
+  background: rgba(255, 255, 255, 0.55);
+  transition: background 0.3s ease, opacity 0.3s ease;
 }
 
 .progress-pill--done,
@@ -146,11 +158,78 @@ html, body {
   opacity: 0.35;
 }
 
+/* Верхняя мини-панель: счётчики слева + редактирование справа */
+.top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 10px;
+}
+
+.stats-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.stat-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.stat-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.stat-icon--heart {
+  color: var(--heart-from);
+}
+
+.stat-icon--match {
+  color: var(--accent-blue);
+}
+
+.stat-divider {
+  width: 1px;
+  height: 14px;
+  background: rgba(91, 107, 124, 0.25);
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-main);
+  cursor: pointer;
+  transition: transform 0.16s ease, background 0.2s ease;
+}
+
+.icon-btn:active {
+  transform: scale(0.92);
+  background: rgba(255, 255, 255, 0.85);
+}
+
+.icon-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
 .card-deck {
   position: relative;
   flex: 1;
   min-height: 0;
-  margin: 4px 0 18px;
+  margin: 2px 0 16px;
 }
 
 .swipe-card {
@@ -220,7 +299,6 @@ html, body {
   pointer-events: none;
 }
 
-/* Полупрозрачное сердце при свайпе в любую сторону */
 .card-heart-overlay {
   position: absolute;
   inset: 0;
@@ -243,12 +321,12 @@ html, body {
   display: flex;
   justify-content: center;
   gap: 32px;
-  padding-bottom: 6px;
+  padding-bottom: 4px;
 }
 
 .heart-btn {
-  width: 72px;
-  height: 72px;
+  width: 68px;
+  height: 68px;
   border-radius: 50%;
   display: flex;
   align-items: center;
@@ -263,11 +341,11 @@ html, body {
 }
 
 .heart-btn svg {
-  width: 34px;
-  height: 34px;
+  width: 32px;
+  height: 32px;
 }
 
-/* ================= ЭКРАН 2: MATCH ================= */
+/* ================= ЭКРАН 3: MATCH ================= */
 #screen-match {
   justify-content: center;
   align-items: center;
@@ -281,14 +359,25 @@ html, body {
   align-items: center;
 }
 
+.match-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 14px;
+  border-radius: var(--radius-pill);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-bottom: 18px;
+}
+
 .radar {
   position: relative;
-  width: 240px;
-  height: 240px;
+  width: 232px;
+  height: 232px;
   display: flex;
   align-items: center;
   justify-content: center;
-  margin-bottom: 24px;
+  margin-bottom: 22px;
 }
 
 .radar-ring {
@@ -299,14 +388,14 @@ html, body {
 }
 
 .radar-ring--outer {
-  width: 240px;
-  height: 240px;
+  width: 232px;
+  height: 232px;
   animation: pulseRing 3.4s ease-in-out infinite;
 }
 
 .radar-ring--inner {
-  width: 168px;
-  height: 168px;
+  width: 162px;
+  height: 162px;
   animation: pulseRing 3.4s ease-in-out 0.6s infinite;
 }
 
@@ -329,20 +418,23 @@ html, body {
   overflow: hidden;
   border: 3px solid #FFFFFF;
   box-shadow: 0 12px 28px rgba(34, 96, 168, 0.2);
-  background: linear-gradient(135deg, var(--heart-from), var(--heart-to));
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.avatar--me {
+/* Слева — пользователь */
+.avatar--user {
   transform: translateX(10px);
   z-index: 2;
+  background: linear-gradient(135deg, #B5DBFF, #7EC0FF);
 }
 
-.avatar--user {
+/* Справа — ты */
+.avatar--me {
   transform: translateX(-10px);
   z-index: 1;
+  background: linear-gradient(135deg, var(--heart-from), var(--heart-to));
 }
 
 .avatar img {
@@ -355,8 +447,14 @@ html, body {
 .avatar-fallback {
   display: none;
   color: #FFFFFF;
-  font-size: 32px;
-  font-weight: 700;
+  width: 44px;
+  height: 44px;
+}
+
+.avatar-fallback svg {
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 
 .avatar--fallback img {
@@ -364,7 +462,9 @@ html, body {
 }
 
 .avatar--fallback .avatar-fallback {
-  display: block;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .match-title {
@@ -377,7 +477,7 @@ html, body {
 .match-subtitle {
   font-size: 15px;
   color: var(--text-muted);
-  margin-bottom: 32px;
+  margin-bottom: 28px;
 }
 
 /* Главная чёрная CTA-кнопка */
@@ -426,7 +526,7 @@ html, body {
   padding: 0 24px;
 }
 
-/* ================= ЭКРАН 3: АНКЕТА ================= */
+/* ================= ЭКРАН 1: АНКЕТА ================= */
 #screen-form {
   justify-content: center;
   overflow-y: auto;
@@ -436,14 +536,37 @@ html, body {
 .form-card {
   width: 100%;
   border-radius: var(--radius-card);
-  padding: 24px 20px;
+  padding: 22px 20px;
+}
+
+.form-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.back-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-main);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.back-btn svg {
+  width: 18px;
+  height: 18px;
 }
 
 .form-title {
   font-size: 24px;
   font-weight: 800;
   letter-spacing: -0.02em;
-  margin-bottom: 18px;
 }
 
 .form-row {
@@ -453,7 +576,7 @@ html, body {
 }
 
 .field {
-  margin-bottom: 14px;
+  margin-bottom: 13px;
 }
 
 .field label {
@@ -468,7 +591,7 @@ html, body {
 .field textarea {
   width: 100%;
   font-family: inherit;
-  font-size: 15px;
+  font-size: 16px;
   color: var(--text-main);
   background: rgba(255, 255, 255, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.95);
@@ -485,7 +608,7 @@ html, body {
 }
 
 .field textarea {
-  padding: 14px 18px;
+  padding: 13px 18px;
   border-radius: 22px;
   resize: none;
   line-height: 1.4;
@@ -497,13 +620,12 @@ html, body {
   border-color: var(--accent-blue);
 }
 
-/* Зона загрузки фото */
 .upload-zone {
   position: relative;
   display: flex;
   align-items: center;
   justify-content: center;
-  height: 124px;
+  height: 118px;
   border-radius: 24px;
   background: rgba(255, 255, 255, 0.55);
   border: 1.5px dashed rgba(91, 107, 124, 0.35);
@@ -585,7 +707,6 @@ html, body {
   margin-bottom: 10px;
 }
 
-/* Спиннер */
 .spinner {
   display: none;
   width: 20px;
@@ -606,43 +727,4 @@ html, body {
 
 @keyframes spin {
   to { transform: rotate(360deg); }
-}
-
-/* Экран успеха */
-.success-card {
-  text-align: center;
-  padding: 36px 24px;
-}
-
-.success-icon {
-  width: 68px;
-  height: 68px;
-  margin: 0 auto 18px;
-  border-radius: 50%;
-  background: linear-gradient(135deg, var(--heart-from), var(--heart-to));
-  color: #FFFFFF;
-  font-size: 30px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-shadow: 0 12px 26px rgba(255, 77, 121, 0.32);
-}
-/* Ненавязчивая подпись снизу */
-.brand-credit {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: max(6px, env(safe-area-inset-bottom));
-  z-index: 5;
-  text-align: center;
-  font-size: 9px;
-  font-weight: 600;
-  letter-spacing: 0.14em;
-  color: var(--text-muted);
-  opacity: 0.42;
-  pointer-events: none;
-}
-
-.screen {
-  bottom: max(30px, calc(env(safe-area-inset-bottom) + 18px));
 }
