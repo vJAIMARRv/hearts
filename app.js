@@ -11,6 +11,7 @@ const CONFIG = {
   MATCH_CHANCE: 0.35, // шанс поймать мэтч на свайпе (0.35 = 35%)
   PHOTO_MAX_SIDE: 1080,
   PHOTO_QUALITY: 0.78,
+  STORAGE_KEY: 'profile_done_v1', // поменяй на v2, если захочешь сбросить и заново пройти анкету
   ALLOW_BROWSER_TEST: false
 };
 // ===============================================================
@@ -58,6 +59,50 @@ function getTelegramUser() {
     };
   }
   return null;
+}
+
+// ================= ПАМЯТЬ О ПРОЙДЕННОЙ АНКЕТЕ =================
+function getLocalKey(userId) {
+  return `${CONFIG.STORAGE_KEY}_${userId}`;
+}
+
+function markProfileCompleted(userId) {
+  try {
+    localStorage.setItem(getLocalKey(userId), '1');
+  } catch (_) {}
+
+  try {
+    tg?.CloudStorage?.setItem(CONFIG.STORAGE_KEY, '1');
+  } catch (_) {}
+}
+
+function checkAlreadyRegistered() {
+  const user = getTelegramUser();
+  if (!user) return;
+
+  // 1. Быстрая проверка на этом устройстве (без мигания формы)
+  try {
+    if (localStorage.getItem(getLocalKey(user.userId)) === '1') {
+      initInfiniteDeck();
+      showScreen('swipe');
+      return;
+    }
+  } catch (_) {}
+
+  // 2. Проверка в облаке Telegram (если зашёл с другого устройства)
+  try {
+    if (tg?.CloudStorage) {
+      tg.CloudStorage.getItem(CONFIG.STORAGE_KEY, (err, value) => {
+        if (!err && value === '1') {
+          try {
+            localStorage.setItem(getLocalKey(user.userId), '1');
+          } catch (_) {}
+          initInfiniteDeck();
+          showScreen('swipe');
+        }
+      });
+    }
+  } catch (_) {}
 }
 
 // ================= НАВИГАЦИЯ ЭКРАНОВ =================
@@ -186,8 +231,9 @@ form.addEventListener('submit', async (e) => {
 
     const result = await res.json();
 
-    // Если успешно ИЛИ анкета уже была отправлена ранее — пускаем в бесконечную ленту
+    // Если успешно ИЛИ анкета уже была отправлена ранее — запоминаем и пускаем в ленту
     if (result.ok || result.error === 'duplicate') {
+      markProfileCompleted(user.userId);
       hapticSuccess();
       initInfiniteDeck();
       showScreen('swipe');
@@ -457,3 +503,6 @@ function launchConfetti() {
 
   requestAnimationFrame(tick);
 }
+
+// Проверяем при старте, проходил ли пользователь анкету раньше
+checkAlreadyRegistered();
