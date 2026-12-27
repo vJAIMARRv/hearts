@@ -1,14 +1,15 @@
 // ================= CONFIG (всё правится здесь) =================
 const CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbzzBXYjHbcRuJtCjRTnLhGcUTL_GrVsGF8mAco0iMDYQNEPh6wXds_uv0--H4EATFqAjA/exec',
-  GITHUB_PHOTOS_API: 'https://api.github.com/repos/vJAIMARRv/hearts/contents?ref=main',
-  PHOTOS_CACHE_KEY: 'photos_cache_v1',
+  GITHUB_PHOTOS_API: 'https://api.github.com/repos/vJAIMARRv/hearts/contents/photos?ref=main',
+  PHOTOS_CACHE_KEY: 'photos_cache_v2',
   PHOTOS_CACHE_TTL_MS: 20 * 60 * 1000,
-  FALLBACK_PHOTOS: ['./1.jpg', './2.jpg', './3.jpg', './4.jpg'],
-  MATCH_MY_AVATAR: './1.jpg',
+  FALLBACK_PHOTOS: ['./photos/1.jpg', './photos/2.jpg', './photos/3.jpg', './photos/4.jpg'],
+  MATCH_MY_AVATAR: './photos/1.jpg',
   AGE: 20,
   NAMES: [
     'Тимофей',
+    '67 Тимоха',
     'Тимоха',
     'Тима',
     'Тимоша',
@@ -17,6 +18,8 @@ const CONFIG = {
     'Тимофей Бабахов',
     'Timothy',
     'Tim',
+    '42 Братуха Тимоха',
+    'Тима 42',
     'Timmy',
     'Timo',
     'Tima',
@@ -68,14 +71,29 @@ const CONFIG = {
     'Моя любовь бесплатна. Пока.',
     'Приложение не даёт мне покинуть твою анкету.'
   ],
+  // Геймификация
+  CRIT_CHANCE: 0.12, // 12% шанс критического свайпа
+  CRIT_BONUS: 5, // +5 лайков вместо +1
   MATCH_CHANCE: 0.35, // рандомный мэтч на 2–4 свайпе, первый после мэтча всегда без мэтча
+  LEGENDARY_CHANCE: 0.02, // 2% ТОЛЬКО от выпавших мэтчей
+  DEBUG_MATCH_TYPE: null, // 'classic' | 'romantic' | 'cosmic' | 'legendary' | null
   MATCH_REMINDER_CHANCE: 0.28, // шанс мягкого байта на экране мэтча, если анкета пропущена
-  REVISIT_TOAST_MS: 4200, // длительность показа тоста при перезаходе
+  REVISIT_TOAST_MS: 4200,
+  ACHIEVEMENT_TOAST_MS: 3600,
   MATCH_SUBTITLES: [
     'Совпадение было неизбежно',
     'Опять я, сюрприз',
     '100% — это уже судьба',
     'Попытка убежать не засчитана'
+  ],
+  LEGENDARY_SUBTITLE: 'Ты нашёл легендарного Тимофея',
+  ACHIEVEMENTS: [
+    { id: 'likes_10', type: 'likes', threshold: 10, text: '10 ♥ — ну, уже не миссклик' },
+    { id: 'likes_25', type: 'likes', threshold: 25, text: '25 ♥ — фан-клуб официально открыт' },
+    { id: 'likes_50', type: 'likes', threshold: 50, text: '50 ♥ — ладно, пора заполнить анкету' },
+    { id: 'likes_100', type: 'likes', threshold: 100, text: '100 ♥ — рекорд настойчивости' },
+    { id: 'matches_5', type: 'matches', threshold: 5, text: '5 мэтчей — стабильно выбираешь меня' },
+    { id: 'ssr_1', type: 'ssr', threshold: 1, text: 'SSR открыт: легендарный Тимофей твой' }
   ],
   PHOTO_MAX_SIDE: 1080,
   PHOTO_QUALITY: 0.78,
@@ -85,6 +103,9 @@ const CONFIG = {
 // ===============================================================
 
 const tg = window.Telegram?.WebApp;
+const prefersReducedMotion =
+  typeof window.matchMedia === 'function' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 if (tg) {
   tg.ready();
@@ -247,7 +268,7 @@ async function syncPhotosFromGitHub() {
 
     const photos = files
       .filter((file) => file && file.type === 'file' && /\.(jpe?g|png|webp)$/i.test(file.name))
-      .map((file) => `./${encodeURIComponent(file.name)}`);
+      .map((file) => `./photos/${encodeURIComponent(file.name)}`);
 
     if (photos.length > 0) {
       writeCachedPhotos(photos);
@@ -259,9 +280,10 @@ async function syncPhotosFromGitHub() {
   }
 }
 
-// ================= ПАМЯТЬ (АНКЕТА, ПРОПУСК И СЧЁТЧИКИ) =================
+// ================= ПАМЯТЬ (АНКЕТА, ПРОПУСК, СЧЁТЧИКИ, АЧИВКИ) =================
 const SKIPPED_CLOUD_KEY = `${CONFIG.STORAGE_KEY}_skipped`;
 const STATS_CLOUD_KEY = `${CONFIG.STORAGE_KEY}_stats`;
+const ACH_CLOUD_KEY = `${CONFIG.STORAGE_KEY}_ach`;
 
 let isProfileCompleted = false;
 let isProfileSkipped = false;
@@ -296,7 +318,7 @@ function loadLocalProfile(userId) {
 function markProfileCompleted(userId) {
   isProfileCompleted = true;
   isProfileSkipped = false;
-  hideRevisitToast();
+  dismissRevisitToasts();
 
   if (userId) {
     try {
@@ -326,15 +348,27 @@ function markProfileSkipped(userId) {
   } catch (_) {}
 }
 
-let stats = { likes: 0, matches: 0 };
+// Счётчики (включая скрытый ssr)
+let stats = { likes: 0, matches: 0, ssr: 0 };
 let statsSyncTimer = null;
 
+const statsPillEl = document.getElementById('stats-pill');
 const statLikesEl = document.getElementById('stat-likes');
 const statMatchesEl = document.getElementById('stat-matches');
+const statSsrDividerEl = document.getElementById('stat-ssr-divider');
+const statSsrWrapEl = document.getElementById('stat-ssr-wrap');
+const statSsrEl = document.getElementById('stat-ssr');
 
 function renderStats() {
   statLikesEl.textContent = String(stats.likes);
   statMatchesEl.textContent = String(stats.matches);
+
+  const hasSsr = stats.ssr >= 1;
+  statSsrDividerEl.hidden = !hasSsr;
+  statSsrWrapEl.hidden = !hasSsr;
+  if (hasSsr) {
+    statSsrEl.textContent = `×${stats.ssr}`;
+  }
 }
 
 function loadStats(userId) {
@@ -345,6 +379,7 @@ function loadStats(userId) {
         const parsed = JSON.parse(raw);
         stats.likes = Number(parsed.likes) || 0;
         stats.matches = Number(parsed.matches) || 0;
+        stats.ssr = Number(parsed.ssr) || 0;
       }
     } catch (_) {}
   }
@@ -357,6 +392,7 @@ function loadStats(userId) {
         const cloud = JSON.parse(value);
         stats.likes = Math.max(stats.likes, Number(cloud.likes) || 0);
         stats.matches = Math.max(stats.matches, Number(cloud.matches) || 0);
+        stats.ssr = Math.max(stats.ssr, Number(cloud.ssr) || 0);
         if (userId) {
           localStorage.setItem(getLocalKey('stats', userId), JSON.stringify(stats));
         }
@@ -383,56 +419,231 @@ function saveStats(userId) {
   }, 600);
 }
 
+let statsPulseTimer = null;
+
+function pulseStatsPill() {
+  clearTimeout(statsPulseTimer);
+  statsPillEl.classList.remove('stats-pill--crit');
+  void statsPillEl.offsetWidth;
+  statsPillEl.classList.add('stats-pill--crit');
+  statsPulseTimer = setTimeout(() => {
+    statsPillEl.classList.remove('stats-pill--crit');
+  }, 540);
+}
+
+// Ачивки (сохранение разблокированных ID в localStorage и CloudStorage)
+let unlockedAchievements = new Set();
+let achSyncTimer = null;
+
+function loadUnlockedAchievements(userId) {
+  if (userId) {
+    try {
+      const raw = localStorage.getItem(getLocalKey('ach', userId));
+      if (raw) {
+        const list = JSON.parse(raw);
+        if (Array.isArray(list)) {
+          list.forEach((id) => unlockedAchievements.add(String(id)));
+        }
+      }
+    } catch (_) {}
+  }
+
+  try {
+    tg?.CloudStorage?.getItem(ACH_CLOUD_KEY, (err, value) => {
+      if (err || !value) return;
+      try {
+        const list = JSON.parse(value);
+        if (Array.isArray(list)) {
+          list.forEach((id) => unlockedAchievements.add(String(id)));
+          if (userId) {
+            localStorage.setItem(
+              getLocalKey('ach', userId),
+              JSON.stringify(Array.from(unlockedAchievements))
+            );
+          }
+        }
+      } catch (_) {}
+    });
+  } catch (_) {}
+}
+
+function saveUnlockedAchievements(userId) {
+  if (!userId) return;
+  const serialized = JSON.stringify(Array.from(unlockedAchievements));
+  try {
+    localStorage.setItem(getLocalKey('ach', userId), serialized);
+  } catch (_) {}
+
+  clearTimeout(achSyncTimer);
+  achSyncTimer = setTimeout(() => {
+    try {
+      tg?.CloudStorage?.setItem(
+        ACH_CLOUD_KEY,
+        JSON.stringify(Array.from(unlockedAchievements))
+      );
+    } catch (_) {}
+  }, 600);
+}
+
+function checkAchievements(userId) {
+  let newlyUnlocked = false;
+
+  CONFIG.ACHIEVEMENTS.forEach((ach) => {
+    if (unlockedAchievements.has(ach.id)) return;
+    const currentValue = Number(stats[ach.type]) || 0;
+    if (currentValue >= ach.threshold) {
+      unlockedAchievements.add(ach.id);
+      newlyUnlocked = true;
+      enqueueToast({
+        kind: 'achievement',
+        text: ach.text,
+        duration: CONFIG.ACHIEVEMENT_TOAST_MS
+      });
+    }
+  });
+
+  if (newlyUnlocked) {
+    saveUnlockedAchievements(userId);
+  }
+}
+
 // ================= НАВИГАЦИЯ ЭКРАНОВ =================
 const screens = {
   form: document.getElementById('screen-form'),
   swipe: document.getElementById('screen-swipe'),
   match: document.getElementById('screen-match')
 };
+const matchBackdrop = document.getElementById('match-backdrop');
+
+let activeScreen = 'form';
+let pendingMatchTimer = null;
+
+function cancelPendingMatch() {
+  if (pendingMatchTimer) {
+    clearTimeout(pendingMatchTimer);
+    pendingMatchTimer = null;
+  }
+}
 
 function showScreen(name) {
+  activeScreen = name;
+
+  if (name !== 'swipe') {
+    hideCurrentToast(false);
+  }
+
+  if (name !== 'match') {
+    matchBackdrop.classList.remove('match-backdrop--visible');
+    stopConfetti();
+  }
+
   Object.entries(screens).forEach(([key, el]) => {
     el.classList.toggle('screen--active', key === name);
   });
+
+  if (name === 'swipe') {
+    flushToastQueue();
+  }
 }
 
-// ================= НЕНАВЯЗЧИВЫЙ ТОСТ ПРИ ПЕРЕЗАХОДЕ =================
-const revisitToast = document.getElementById('revisit-toast');
+// ================= ОЧЕРЕДЬ ТОСТОВ (НАПОМИНАНИЕ + АЧИВКИ) =================
+const toastBanner = document.getElementById('toast-banner');
+const toastTextEl = document.getElementById('toast-text');
+
+const toastQueue = [];
+let activeToast = null;
 let toastHideTimer = null;
 let toastCleanupTimer = null;
 
-function showRevisitToast() {
-  if (isProfileCompleted) return;
+function enqueueToast(item) {
+  if (
+    (activeToast && activeToast.text === item.text) ||
+    toastQueue.some((t) => t.text === item.text)
+  ) {
+    return;
+  }
+  toastQueue.push(item);
+  if (activeScreen === 'swipe' && !activeToast) {
+    flushToastQueue();
+  }
+}
 
+function flushToastQueue() {
+  if (activeScreen !== 'swipe' || activeToast || toastQueue.length === 0) return;
+
+  const next = toastQueue.shift();
+  if (next.kind === 'revisit' && isProfileCompleted) {
+    flushToastQueue();
+    return;
+  }
+
+  activeToast = next;
   clearTimeout(toastHideTimer);
   clearTimeout(toastCleanupTimer);
 
-  revisitToast.hidden = false;
+  toastTextEl.textContent = next.text;
+  toastBanner.classList.toggle('toast-banner--achievement', next.kind === 'achievement');
+  toastBanner.hidden = false;
+
   requestAnimationFrame(() => {
     requestAnimationFrame(() => {
-      revisitToast.classList.add('revisit-toast--visible');
+      if (activeToast === next && activeScreen === 'swipe') {
+        toastBanner.classList.add('toast-banner--visible');
+      }
     });
   });
 
   toastHideTimer = setTimeout(() => {
-    hideRevisitToast();
-  }, CONFIG.REVISIT_TOAST_MS);
+    hideCurrentToast(true);
+  }, next.duration || CONFIG.ACHIEVEMENT_TOAST_MS);
 }
 
-function hideRevisitToast() {
+function hideCurrentToast(continueQueue = true) {
   clearTimeout(toastHideTimer);
   clearTimeout(toastCleanupTimer);
-  revisitToast.classList.remove('revisit-toast--visible');
+  activeToast = null;
+  toastBanner.classList.remove('toast-banner--visible');
+
   toastCleanupTimer = setTimeout(() => {
-    if (!revisitToast.classList.contains('revisit-toast--visible')) {
-      revisitToast.hidden = true;
+    if (!toastBanner.classList.contains('toast-banner--visible')) {
+      toastBanner.hidden = true;
     }
-  }, 300);
+    if (continueQueue && activeScreen === 'swipe') {
+      flushToastQueue();
+    }
+  }, 280);
 }
 
-revisitToast.addEventListener('click', () => {
-  hideRevisitToast();
-  openFormScreen({ allowBack: true });
+function dismissRevisitToasts() {
+  for (let i = toastQueue.length - 1; i >= 0; i--) {
+    if (toastQueue[i].kind === 'revisit') {
+      toastQueue.splice(i, 1);
+    }
+  }
+  if (activeToast && activeToast.kind === 'revisit') {
+    hideCurrentToast(true);
+  }
+}
+
+function showRevisitToast() {
+  if (isProfileCompleted) return;
+  enqueueToast({
+    kind: 'revisit',
+    text: 'Напоминаем: Тимофей всё ещё не знает о твоём существовании',
+    duration: CONFIG.REVISIT_TOAST_MS
+  });
+}
+
+toastBanner.addEventListener('click', () => {
+  const clicked = activeToast;
+  hideCurrentToast(false);
+  if (clicked && clicked.kind === 'revisit') {
+    cancelPendingMatch();
+    openFormScreen({ allowBack: true });
+  } else {
+    haptic('light');
+    setTimeout(() => flushToastQueue(), 300);
+  }
 });
 
 // ================= ЭКРАН 1: АНКЕТА И РЕДАКТИРОВАНИЕ =================
@@ -469,7 +680,6 @@ function openFormScreen({ allowBack }) {
 
   formError.textContent = '';
   btnBackForm.hidden = !allowBack;
-  // Ссылку «пропустить» показываем только при первом входе, когда нет кнопки «←»
   btnSkipForm.hidden = allowBack || isProfileCompleted;
 
   if (isProfileCompleted) {
@@ -505,7 +715,7 @@ function openFormScreen({ allowBack }) {
 }
 
 btnEditProfile.addEventListener('click', () => {
-  hideRevisitToast();
+  cancelPendingMatch();
   openFormScreen({ allowBack: true });
 });
 
@@ -660,6 +870,52 @@ form.addEventListener('submit', async (e) => {
   }
 });
 
+// ================= ЭФФЕКТ CRITICAL SWIPE =================
+const critLayer = document.getElementById('crit-layer');
+const critHeartsContainer = document.getElementById('crit-hearts');
+const critBonusText = document.getElementById('crit-bonus-text');
+
+let critClearTimer = null;
+
+function playCriticalEffect() {
+  clearTimeout(critClearTimer);
+  critBonusText.textContent = `+${CONFIG.CRIT_BONUS} ♥`;
+
+  critLayer.classList.remove('crit-layer--active');
+  critHeartsContainer.innerHTML = '';
+
+  if (!prefersReducedMotion) {
+    const heartVectors = [
+      { tx: -115, ty: -120, sc: 0.95, rot: -18, color: '#FF9DB8' },
+      { tx: 118, ty: -112, sc: 1.05, rot: 16, color: '#F32659' },
+      { tx: -136, ty: -10, sc: 0.85, rot: -24, color: '#FF7AA2' },
+      { tx: 138, ty: 14, sc: 0.9, rot: 22, color: '#FF9DB8' },
+      { tx: -92, ty: 108, sc: 0.8, rot: -14, color: '#F32659' },
+      { tx: 96, ty: 112, sc: 0.85, rot: 18, color: '#FF4D79' },
+      { tx: 0, ty: -152, sc: 0.9, rot: 6, color: '#FFFFFF' }
+    ];
+
+    heartVectors.forEach((v) => {
+      const el = document.createElement('span');
+      el.className = 'crit-spark-heart';
+      el.style.setProperty('--tx', `${v.tx}px`);
+      el.style.setProperty('--ty', `${v.ty}px`);
+      el.style.setProperty('--sc', String(v.sc));
+      el.style.setProperty('--rot', `${v.rot}deg`);
+      el.innerHTML = `<svg viewBox="0 0 24 24" width="100%" height="100%"><path fill="${v.color}" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>`;
+      critHeartsContainer.appendChild(el);
+    });
+  }
+
+  void critLayer.offsetWidth;
+  critLayer.classList.add('crit-layer--active');
+
+  critClearTimer = setTimeout(() => {
+    critLayer.classList.remove('crit-layer--active');
+    critHeartsContainer.innerHTML = '';
+  }, prefersReducedMotion ? 360 : 940);
+}
+
 // ================= ЭКРАН 2: БЕСКОНЕЧНАЯ КОЛОДА =================
 const cardDeck = document.getElementById('card-deck');
 const btnLeft = document.getElementById('btn-left');
@@ -669,6 +925,16 @@ let isAnimating = false;
 let swipesSinceMatch = 0;
 let cardUid = 0;
 let deckInitialized = false;
+
+function animateHeartButton(btn) {
+  if (!btn || prefersReducedMotion) return;
+  btn.classList.remove('heart-btn--pop');
+  void btn.offsetWidth;
+  btn.classList.add('heart-btn--pop');
+  setTimeout(() => {
+    btn.classList.remove('heart-btn--pop');
+  }, 430);
+}
 
 function initInfiniteDeck() {
   if (deckInitialized) return;
@@ -762,7 +1028,9 @@ function attachDragEvents(card) {
     startY = e.clientY;
     currentX = 0;
     card.classList.add('swipe-card--dragging');
-    card.setPointerCapture(e.pointerId);
+    try {
+      card.setPointerCapture(e.pointerId);
+    } catch (_) {}
   });
 
   card.addEventListener('pointermove', (e) => {
@@ -796,16 +1064,64 @@ function attachDragEvents(card) {
   card.addEventListener('pointercancel', endDrag);
 }
 
+function rollMatchType() {
+  const debugType = CONFIG.DEBUG_MATCH_TYPE;
+  if (
+    debugType === 'classic' ||
+    debugType === 'romantic' ||
+    debugType === 'cosmic' ||
+    debugType === 'legendary'
+  ) {
+    return debugType;
+  }
+
+  // Legendary проверяется ТОЛЬКО когда мэтч действительно выпал (2% от мэтчей)
+  if (Math.random() < CONFIG.LEGENDARY_CHANCE) {
+    return 'legendary';
+  }
+
+  const r = Math.random();
+  if (r < 0.4) return 'classic';
+  if (r < 0.7) return 'romantic';
+  return 'cosmic';
+}
+
+function triggerMatch(userId) {
+  if (activeScreen !== 'swipe') return;
+
+  const matchType = rollMatchType();
+  stats.matches += 1;
+  if (matchType === 'legendary') {
+    stats.ssr += 1;
+  }
+
+  saveStats(userId);
+  checkAchievements(userId);
+  openMatchScreen(matchType);
+}
+
 function completeSwipe(direction) {
   const topCard = cardDeck.lastElementChild;
   if (isAnimating || !topCard) return;
 
   isAnimating = true;
-  haptic('medium');
 
   const user = getTelegramUser();
-  stats.likes++;
+  const isCrit = Math.random() < CONFIG.CRIT_CHANCE;
+  const likesDelta = isCrit ? CONFIG.CRIT_BONUS : 1;
+
+  stats.likes += likesDelta;
   saveStats(user?.userId);
+
+  if (isCrit) {
+    haptic('heavy');
+    playCriticalEffect();
+    pulseStatsPill();
+  } else {
+    haptic('medium');
+  }
+
+  checkAchievements(user?.userId);
 
   const overlay = topCard.querySelector('.card-heart-overlay');
   overlay.style.opacity = '0.9';
@@ -814,11 +1130,16 @@ function completeSwipe(direction) {
   topCard.style.opacity = '0';
 
   setTimeout(() => {
-    topCard.remove();
-    cardDeck.prepend(createCardElement());
-    updateDeckState();
+    try {
+      topCard.remove();
+      cardDeck.prepend(createCardElement());
+      updateDeckState();
+    } finally {
+      isAnimating = false;
+    }
 
-    isAnimating = false;
+    // Если уже запланировано открытие мэтча после крита — не дублируем
+    if (pendingMatchTimer || activeScreen !== 'swipe') return;
 
     swipesSinceMatch++;
     const isMatch =
@@ -827,27 +1148,60 @@ function completeSwipe(direction) {
 
     if (isMatch) {
       swipesSinceMatch = 0;
-      stats.matches++;
-      saveStats(user?.userId);
-      openMatchScreen();
+
+      if (isCrit) {
+        // Откладываем мэтч, чтобы пользователь успел увидеть эффект CRITICAL!
+        pendingMatchTimer = setTimeout(() => {
+          pendingMatchTimer = null;
+          triggerMatch(user?.userId);
+        }, 520);
+      } else {
+        triggerMatch(user?.userId);
+      }
     }
   }, 280);
 }
 
-btnLeft.addEventListener('click', () => completeSwipe(-1));
-btnRight.addEventListener('click', () => completeSwipe(1));
+btnLeft.addEventListener('click', () => {
+  animateHeartButton(btnLeft);
+  completeSwipe(-1);
+});
+
+btnRight.addEventListener('click', () => {
+  animateHeartButton(btnRight);
+  completeSwipe(1);
+});
 
 // ================= ЭКРАН 3: MATCH + КОНФЕТТИ =================
+const matchScreenEl = document.getElementById('screen-match');
 const matchMyAvatar = document.getElementById('match-my-avatar');
 const matchUserAvatar = document.getElementById('match-user-avatar');
 const matchUserAvatarWrap = document.getElementById('match-user-avatar-wrap');
 const matchCounterBadge = document.getElementById('match-counter-badge');
+const matchSsrBadge = document.getElementById('match-ssr-badge');
+const matchTitleEl = document.getElementById('match-title');
 const matchSubtitle = document.getElementById('match-subtitle');
 const btnContinueSwipe = document.getElementById('btn-continue-swipe');
 const btnMatchBait = document.getElementById('btn-match-bait');
 
-function openMatchScreen() {
-  hideRevisitToast();
+const MATCH_CLASSES = ['match--classic', 'match--romantic', 'match--cosmic', 'match--legendary'];
+const BACKDROP_CLASSES = [
+  'match-backdrop--classic',
+  'match-backdrop--romantic',
+  'match-backdrop--cosmic',
+  'match-backdrop--legendary'
+];
+
+function openMatchScreen(matchType = 'classic') {
+  hideCurrentToast(false);
+
+  // Тема экрана мэтча и полноэкранного фона
+  matchScreenEl.classList.remove(...MATCH_CLASSES);
+  matchScreenEl.classList.add(`match--${matchType}`);
+
+  matchBackdrop.classList.remove(...BACKDROP_CLASSES);
+  matchBackdrop.classList.add(`match-backdrop--${matchType}`, 'match-backdrop--visible');
+
   matchMyAvatar.src = CONFIG.MATCH_MY_AVATAR;
   matchUserAvatarWrap.classList.remove('avatar--fallback');
 
@@ -868,16 +1222,29 @@ function openMatchScreen() {
   const likesWord = pluralize(stats.likes, ['лайк', 'лайка', 'лайков']);
   matchCounterBadge.textContent = `Мэтч #${stats.matches} • ${stats.likes} ${likesWord}`;
 
-  const subIndex = (stats.matches - 1) % CONFIG.MATCH_SUBTITLES.length;
-  matchSubtitle.textContent = CONFIG.MATCH_SUBTITLES[subIndex];
+  const isLegendary = matchType === 'legendary';
+  matchSsrBadge.hidden = !isLegendary;
+  matchTitleEl.textContent = isLegendary ? 'LEGENDARY MATCH' : "It's a Match!";
+
+  if (isLegendary) {
+    matchSubtitle.textContent = CONFIG.LEGENDARY_SUBTITLE;
+  } else {
+    const subIndex = (stats.matches - 1) % CONFIG.MATCH_SUBTITLES.length;
+    matchSubtitle.textContent = CONFIG.MATCH_SUBTITLES[subIndex];
+  }
 
   // Мягкий байт заполнить анкету (~28% шанс, только если анкета ещё не заполнена)
   const shouldShowBait = !isProfileCompleted && Math.random() < CONFIG.MATCH_REMINDER_CHANCE;
   btnMatchBait.hidden = !shouldShowBait;
 
   showScreen('match');
-  hapticSuccess();
-  launchConfetti();
+  if (isLegendary) {
+    haptic('heavy');
+    setTimeout(() => hapticSuccess(), 120);
+  } else {
+    hapticSuccess();
+  }
+  launchConfetti(matchType);
 }
 
 btnContinueSwipe.addEventListener('click', () => {
@@ -889,21 +1256,49 @@ btnMatchBait.addEventListener('click', () => {
   openFormScreen({ allowBack: true });
 });
 
-function launchConfetti() {
-  const canvas = document.getElementById('confetti-canvas');
-  const ctx = canvas.getContext('2d');
-  const dpr = window.devicePixelRatio || 1;
-  canvas.width = window.innerWidth * dpr;
-  canvas.height = window.innerHeight * dpr;
-  ctx.scale(dpr, dpr);
+// ================= КОНФЕТТИ ПОД КАЖДЫЙ ТИП МЭТЧА =================
+const confettiCanvas = document.getElementById('confetti-canvas');
+let confettiRafId = null;
 
-  const colors = ['#FF4D79', '#FF7AA2', '#2F9BFF', '#60B6FF', '#0E1116', '#FFFFFF'];
-  const pieces = Array.from({ length: 65 }, () => ({
-    x: window.innerWidth / 2 + (Math.random() - 0.5) * 80,
-    y: window.innerHeight * 0.42,
-    vx: (Math.random() - 0.5) * 11,
-    vy: -Math.random() * 11 - 4,
+function stopConfetti() {
+  if (confettiRafId) {
+    cancelAnimationFrame(confettiRafId);
+    confettiRafId = null;
+  }
+  const ctx = confettiCanvas.getContext('2d');
+  if (ctx) {
+    ctx.clearRect(0, 0, confettiCanvas.width, confettiCanvas.height);
+  }
+}
+
+function launchConfetti(matchType = 'classic') {
+  stopConfetti();
+  if (prefersReducedMotion) return;
+
+  const ctx = confettiCanvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  confettiCanvas.width = window.innerWidth * dpr;
+  confettiCanvas.height = window.innerHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+  const palettes = {
+    classic: ['#FF4D79', '#FF7AA2', '#2F9BFF', '#60B6FF', '#0E1116', '#FFFFFF'],
+    romantic: ['#FF4D79', '#FF9DB8', '#FFC2D4', '#F32659', '#FFFFFF'],
+    cosmic: ['#2F9BFF', '#9B8CFF', '#C4B5FD', '#7DD3FC', '#FFFFFF'],
+    legendary: ['#FF9DB8', '#9FD3FF', '#D6B8FF', '#F5D78E', '#FFEAB0', '#FFFFFF']
+  };
+
+  const colors = palettes[matchType] || palettes.classic;
+  const count = matchType === 'legendary' ? 105 : 65;
+  const decay = matchType === 'legendary' ? 0.011 : 0.014;
+
+  const pieces = Array.from({ length: count }, () => ({
+    x: window.innerWidth / 2 + (Math.random() - 0.5) * 90,
+    y: window.innerHeight * 0.4,
+    vx: (Math.random() - 0.5) * (matchType === 'legendary' ? 13 : 11),
+    vy: -Math.random() * (matchType === 'legendary' ? 12.5 : 11) - 4,
     size: Math.random() * 6 + 5,
+    shape: matchType === 'cosmic' && Math.random() < 0.45 ? 'circle' : 'rect',
     color: colors[Math.floor(Math.random() * colors.length)],
     rot: Math.random() * Math.PI * 2,
     vRot: (Math.random() - 0.5) * 0.22,
@@ -919,27 +1314,34 @@ function launchConfetti() {
       alive = true;
       p.x += p.vx;
       p.y += p.vy;
-      p.vy += 0.34;
+      p.vy += 0.32;
       p.rot += p.vRot;
-      p.life -= 0.014;
+      p.life -= decay;
 
       ctx.save();
       ctx.globalAlpha = Math.max(0, p.life);
       ctx.translate(p.x, p.y);
       ctx.rotate(p.rot);
       ctx.fillStyle = p.color;
-      ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+      if (p.shape === 'circle') {
+        ctx.beginPath();
+        ctx.arc(0, 0, p.size * 0.36, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.fillRect(-p.size / 2, -p.size / 2, p.size, p.size * 0.65);
+      }
       ctx.restore();
     });
 
     if (alive) {
-      requestAnimationFrame(tick);
+      confettiRafId = requestAnimationFrame(tick);
     } else {
+      confettiRafId = null;
       ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
     }
   }
 
-  requestAnimationFrame(tick);
+  confettiRafId = requestAnimationFrame(tick);
 }
 
 // ================= СТАРТ =================
@@ -950,6 +1352,7 @@ function bootstrap() {
   if (!user) return;
 
   loadStats(user.userId);
+  loadUnlockedAchievements(user.userId);
 
   let localDone = false;
   let localSkipped = false;
