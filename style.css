@@ -118,7 +118,7 @@ html, body {
   transform: scale(1);
 }
 
-/* Ненавязчивая подпись снизу — гарантированно выше полоски жестов iOS */
+/* Ненавязчивая подпись снизу — выше полоски жестов iOS */
 .brand-credit {
   position: absolute;
   left: 0;
@@ -135,35 +135,12 @@ html, body {
 }
 
 /* ================= ЭКРАН 2: СВАЙПЫ ================= */
-.progress-bar {
-  display: flex;
-  gap: 8px;
-  padding: 2px 6px 10px;
-}
-
-.progress-pill {
-  flex: 1;
-  height: 4px;
-  border-radius: var(--radius-pill);
-  background: rgba(255, 255, 255, 0.55);
-  transition: background 0.3s ease, opacity 0.3s ease;
-}
-
-.progress-pill--done,
-.progress-pill--active {
-  background: var(--text-main);
-}
-
-.progress-pill--done {
-  opacity: 0.35;
-}
-
-/* Верхняя мини-панель: счётчики слева + редактирование справа */
 .top-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: 10px;
+  padding-top: 2px;
+  margin-bottom: 12px;
 }
 
 .stats-pill {
@@ -279,24 +256,54 @@ html, body {
   inset: 0;
   background: linear-gradient(
     180deg,
-    rgba(14, 17, 22, 0) 56%,
-    rgba(18, 42, 74, 0.62) 100%
+    rgba(14, 17, 22, 0) 46%,
+    rgba(14, 28, 52, 0.36) 72%,
+    rgba(12, 24, 44, 0.78) 100%
   );
   pointer-events: none;
 }
 
-.card-caption {
+/* Блок профиля поверх фото */
+.card-profile {
   position: absolute;
-  left: 24px;
-  right: 24px;
-  bottom: 26px;
-  color: #FFFFFF;
-  font-size: 24px;
-  font-weight: 700;
-  line-height: 1.2;
-  letter-spacing: -0.02em;
-  text-shadow: 0 2px 14px rgba(14, 17, 22, 0.32);
+  left: 22px;
+  right: 22px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
   pointer-events: none;
+}
+
+.card-name-row {
+  color: #FFFFFF;
+  font-size: 25px;
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: -0.025em;
+  text-shadow: 0 2px 14px rgba(14, 17, 22, 0.35);
+}
+
+.card-age-verified {
+  white-space: nowrap;
+}
+
+.verified-badge {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  margin-left: 5px;
+  vertical-align: -3px;
+  filter: drop-shadow(0 2px 8px rgba(47, 155, 255, 0.45));
+}
+
+.card-phrase {
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 15px;
+  font-weight: 500;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+  text-shadow: 0 1px 10px rgba(14, 17, 22, 0.38);
 }
 
 .card-heart-overlay {
