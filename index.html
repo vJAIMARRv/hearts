@@ -14,79 +14,16 @@
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
-  <!-- Фоновые световые пятна для Liquid Glass -->
   <div class="ambient-bg" aria-hidden="true">
     <div class="blob blob-1"></div>
     <div class="blob blob-2"></div>
   </div>
 
-  <!-- Канвас для конфетти -->
   <canvas id="confetti-canvas" aria-hidden="true"></canvas>
 
   <main class="app">
-    <!-- ЭКРАН 1: СВАЙПЫ -->
-    <section id="screen-swipe" class="screen screen--active">
-      <div id="progress-bar" class="progress-bar" aria-label="Прогресс"></div>
-
-      <div id="card-deck" class="card-deck"></div>
-
-      <div class="actions">
-        <button id="btn-left" class="heart-btn glass" type="button" aria-label="Лайк">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <defs>
-              <linearGradient id="heartGradL" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FF4D79" />
-                <stop offset="100%" stop-color="#FF7AA2" />
-              </linearGradient>
-            </defs>
-            <path fill="url(#heartGradL)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-          </svg>
-        </button>
-
-        <button id="btn-right" class="heart-btn glass" type="button" aria-label="Лайк">
-          <svg viewBox="0 0 24 24" aria-hidden="true">
-            <defs>
-              <linearGradient id="heartGradR" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FF4D79" />
-                <stop offset="100%" stop-color="#FF7AA2" />
-              </linearGradient>
-            </defs>
-            <path fill="url(#heartGradR)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
-          </svg>
-        </button>
-      </div>
-    </section>
-
-    <!-- ЭКРАН 2: MATCH -->
-    <section id="screen-match" class="screen">
-      <div class="match-wrap">
-        <div class="radar">
-          <div class="radar-ring radar-ring--outer"></div>
-          <div class="radar-ring radar-ring--inner"></div>
-
-          <div class="match-avatars">
-            <div class="avatar avatar--me">
-              <img id="match-my-avatar" alt="" />
-            </div>
-            <div class="avatar avatar--user" id="match-user-avatar-wrap">
-              <img id="match-user-avatar" alt="" />
-              <span id="match-user-fallback" class="avatar-fallback">❤</span>
-            </div>
-          </div>
-        </div>
-
-        <h1 class="match-title">It's a Match!</h1>
-        <p id="match-subtitle" class="match-subtitle">Совпадение было неизбежно</p>
-
-        <button id="btn-go-form" class="cta-btn" type="button">
-          <span class="cta-text">Заполнить анкету</span>
-          <span class="cta-arrow" aria-hidden="true">→</span>
-        </button>
-      </div>
-    </section>
-
-    <!-- ЭКРАН 3: АНКЕТА -->
-    <section id="screen-form" class="screen">
+    <!-- ЭКРАН 1: АНКЕТА (теперь открывается первой) -->
+    <section id="screen-form" class="screen screen--active">
       <div class="form-card glass" id="form-container">
         <h2 class="form-title">Твоя анкета</h2>
 
@@ -128,14 +65,65 @@
           </button>
         </form>
       </div>
+    </section>
 
-      <!-- Состояние после успешной отправки -->
-      <div class="form-card glass success-card" id="success-container" hidden>
-        <div class="success-icon">❤</div>
-        <h2 class="form-title">Анкета улетела!</h2>
-        <p class="match-subtitle">Если поймаем общий вайб — я напишу.</p>
-        <button id="btn-close-app" class="cta-btn cta-btn--full" type="button">
-          <span class="btn-label">Закрыть</span>
+    <!-- ЭКРАН 2: БЕСКОНЕЧНЫЕ СВАЙПЫ -->
+    <section id="screen-swipe" class="screen">
+      <div id="progress-bar" class="progress-bar" aria-label="Прогресс"></div>
+
+      <div id="card-deck" class="card-deck"></div>
+
+      <div class="actions">
+        <button id="btn-left" class="heart-btn glass" type="button" aria-label="Лайк">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <defs>
+              <linearGradient id="heartGradL" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FF4D79" />
+                <stop offset="100%" stop-color="#FF7AA2" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#heartGradL)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </button>
+
+        <button id="btn-right" class="heart-btn glass" type="button" aria-label="Лайк">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <defs>
+              <linearGradient id="heartGradR" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stop-color="#FF4D79" />
+                <stop offset="100%" stop-color="#FF7AA2" />
+              </linearGradient>
+            </defs>
+            <path fill="url(#heartGradR)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- ЭКРАН 3: MATCH -->
+    <section id="screen-match" class="screen">
+      <div class="match-wrap">
+        <div class="radar">
+          <div class="radar-ring radar-ring--outer"></div>
+          <div class="radar-ring radar-ring--inner"></div>
+
+          <div class="match-avatars">
+            <div class="avatar avatar--me">
+              <img id="match-my-avatar" alt="" />
+            </div>
+            <div class="avatar avatar--user" id="match-user-avatar-wrap">
+              <img id="match-user-avatar" alt="" />
+              <span id="match-user-fallback" class="avatar-fallback">❤</span>
+            </div>
+          </div>
+        </div>
+
+        <h1 class="match-title">It's a Match!</h1>
+        <p id="match-subtitle" class="match-subtitle">Совпадение было неизбежно</p>
+
+        <button id="btn-continue-swipe" class="cta-btn" type="button">
+          <span class="cta-text">Листать дальше</span>
+          <span class="cta-arrow" aria-hidden="true">→</span>
         </button>
       </div>
     </section>
