@@ -1,14 +1,74 @@
 // ================= CONFIG (всё правится здесь) =================
 const CONFIG = {
   API_URL: 'https://script.google.com/macros/s/AKfycbzzBXYjHbcRuJtCjRTnLhGcUTL_GrVsGF8mAco0iMDYQNEPh6wXds_uv0--H4EATFqAjA/exec',
-  CARDS: [
-    { photo: './1.jpg', caption: 'Я реально не бот' },
-    { photo: './2.jpg', caption: 'я не честно не бот' },
-    { photo: './3.jpg', caption: 'последний шанс передумать' },
-    { photo: './4.jpg', caption: 'от меня не убежишь)' }
-  ],
+  GITHUB_PHOTOS_API: 'https://api.github.com/repos/vJAIMARRv/hearts/contents?ref=main',
+  PHOTOS_CACHE_KEY: 'photos_cache_v1',
+  PHOTOS_CACHE_TTL_MS: 20 * 60 * 1000,
+  FALLBACK_PHOTOS: ['./1.jpg', './2.jpg', './3.jpg', './4.jpg'],
   MATCH_MY_AVATAR: './1.jpg',
-  MATCH_CHANCE: 0.35, // шанс поймать мэтч (0.35 = 35%)
+  AGE: 20,
+  NAMES: [
+    'Тимофей',
+    'Тимоха',
+    'Тима',
+    'Тимоша',
+    'Тим',
+    'Тимофейчик',
+    'Тимофей Бабахов',
+    'Timothy',
+    'Tim',
+    'Timmy',
+    'Timo',
+    'Tima',
+    'Timoteo',
+    'ティモフェイ',
+    'ティム',
+    'Тимофей 2.0',
+    'Твой будущий бывший',
+    'Тимофей (тот самый)',
+    'Тимофей, но с характером',
+    'Тот, кого ты не свайпнул',
+    'Джаймар',
+    'JAIMARR',
+    'Друг Както',
+    'Тот самый гей'
+  ],
+  PHRASES: [
+    'Могнём этот Новый год вместе?',
+    'Ты точно хочешь потерять свою любовь?',
+    'Я тот самый, которого ты искал всю жизнь.',
+    'Твоя судьба опять свайпает тебя.',
+    'Представь, как красиво мы будем расставаться.',
+    'Может, хватит искать? Я уже здесь.',
+    'Твой будущий бывший муж.',
+    'Семпайчик хочет к тебе на ручки.',
+    'Ня Аригото накорми меня.',
+    'Я твой кошка-мальчик >.<.',
+    'У нас могло бы быть всё. Кроме выбора.',
+    'Я принёс цветы. Ты опять не открыл анкету.',
+    'Любовь не ждёт. А я жду.',
+    'От меня не скроешься.',
+    'Ты снова меня свайпнул?',
+    'Я заметил, что ты ещё не заполнил анкету.',
+    'Мы ещё не закончили.',
+    'Я буду в каждой твоей рекомендации.',
+    'Ты можешь игнорировать меня, но не свою судьбу.',
+    'Последний шанс передумать.',
+    'Ты точно уверен в своём выборе?',
+    'Я вернулся. Ты скучал?',
+    'Мы с тобой ещё встретимся.',
+    'Я реально не бот.',
+    'Тимофей — твой персональный кризис.',
+    'У меня есть диплом. Скоро будет и ты.',
+    'Я не манипулирую. Я просто очень убедителен.',
+    'Моя мама считает, что мы идеально подходим.',
+    'Ты не можешь пропустить это обновление.',
+    'Тимофей. Теперь в HD.',
+    'Я не навязываюсь, я напоминаю о себе.',
+    'Моя любовь бесплатна. Пока.',
+    'Приложение не даёт мне покинуть твою анкету.'
+  ],
+  MATCH_CHANCE: 0.35, // рандомный мэтч на 2–4 свайпе, первый после мэтча всегда без мэтча
   MATCH_SUBTITLES: [
     'Совпадение было неизбежно',
     'Опять я, сюрприз',
@@ -75,6 +135,129 @@ function getTelegramUser() {
   return null;
 }
 
+// ================= SHUFFLE BAG (БЕЗ ПОВТОРОВ ПОДРЯД) =================
+function createShuffleBag(initialItems) {
+  let source = Array.from(new Set(initialItems));
+  let queue = [];
+  let lastItem = null;
+
+  function buildShuffledBatch(avoidFirst) {
+    const batch = source.slice();
+    for (let i = batch.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [batch[i], batch[j]] = [batch[j], batch[i]];
+    }
+    if (batch.length > 1 && avoidFirst !== null && batch[0] === avoidFirst) {
+      const swapIdx = 1 + Math.floor(Math.random() * (batch.length - 1));
+      [batch[0], batch[swapIdx]] = [batch[swapIdx], batch[0]];
+    }
+    return batch;
+  }
+
+  function ensureSize(minCount) {
+    if (source.length === 0) return;
+    while (queue.length < minCount) {
+      const avoid = queue.length > 0 ? queue[queue.length - 1] : lastItem;
+      queue.push(...buildShuffledBatch(avoid));
+    }
+  }
+
+  return {
+    next() {
+      if (source.length === 0) return '';
+      ensureSize(1);
+      lastItem = queue.shift();
+      return lastItem;
+    },
+    peek(count) {
+      if (source.length === 0) return [];
+      ensureSize(count);
+      return queue.slice(0, count);
+    },
+    updateItems(newItems) {
+      const unique = Array.from(new Set(newItems));
+      if (unique.length === 0) return;
+      source = unique;
+      queue = buildShuffledBatch(lastItem);
+    }
+  };
+}
+
+// ================= АВТОПОДГРУЗКА ФОТО ИЗ GITHUB API =================
+const preloadedUrls = new Set();
+
+function preloadImage(url) {
+  if (!url || preloadedUrls.has(url)) return;
+  preloadedUrls.add(url);
+  const img = new Image();
+  img.src = url;
+}
+
+function readCachedPhotos() {
+  try {
+    const raw = localStorage.getItem(CONFIG.PHOTOS_CACHE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (
+      parsed &&
+      Array.isArray(parsed.photos) &&
+      parsed.photos.length > 0 &&
+      Date.now() - Number(parsed.ts || 0) < CONFIG.PHOTOS_CACHE_TTL_MS
+    ) {
+      return parsed.photos;
+    }
+  } catch (_) {}
+  return null;
+}
+
+function writeCachedPhotos(photos) {
+  try {
+    localStorage.setItem(
+      CONFIG.PHOTOS_CACHE_KEY,
+      JSON.stringify({ ts: Date.now(), photos })
+    );
+  } catch (_) {}
+}
+
+const initialPhotos = readCachedPhotos() || CONFIG.FALLBACK_PHOTOS;
+const photoBag = createShuffleBag(initialPhotos);
+const nameBag = createShuffleBag(CONFIG.NAMES);
+const phraseBag = createShuffleBag(CONFIG.PHRASES);
+
+function preloadUpcomingPhotos(count = 3) {
+  photoBag.peek(count).forEach(preloadImage);
+}
+
+async function syncPhotosFromGitHub() {
+  preloadImage(CONFIG.MATCH_MY_AVATAR);
+  preloadUpcomingPhotos(3);
+
+  // Если свежий кэш уже есть — лишний запрос к GitHub API не делаем
+  if (readCachedPhotos()) return;
+
+  try {
+    const res = await fetch(CONFIG.GITHUB_PHOTOS_API, {
+      headers: { Accept: 'application/vnd.github.v3+json' }
+    });
+    if (!res.ok) return;
+
+    const files = await res.json();
+    if (!Array.isArray(files)) return;
+
+    const photos = files
+      .filter((file) => file && file.type === 'file' && /\.(jpe?g|png|webp)$/i.test(file.name))
+      .map((file) => `./${encodeURIComponent(file.name)}`);
+
+    if (photos.length > 0) {
+      writeCachedPhotos(photos);
+      photoBag.updateItems(photos);
+      preloadUpcomingPhotos(3);
+    }
+  } catch (_) {
+    // Тихо остаёмся на FALLBACK_PHOTOS при ошибке сети или лимите API
+  }
+}
+
 // ================= ПАМЯТЬ (АНКЕТА + СЧЁТЧИКИ) =================
 function getLocalKey(suffix, userId) {
   return `${CONFIG.STORAGE_KEY}_${suffix}_${userId}`;
@@ -84,7 +267,6 @@ function saveLocalProfile(userId, profile) {
   try {
     localStorage.setItem(getLocalKey('profile', userId), JSON.stringify(profile));
   } catch (_) {
-    // Если вдруг не влезла миниатюра — сохраняем хотя бы текст
     try {
       const { photoThumb, ...textOnly } = profile;
       localStorage.setItem(getLocalKey('profile', userId), JSON.stringify(textOnly));
@@ -352,12 +534,10 @@ form.addEventListener('submit', async (e) => {
 });
 
 // ================= ЭКРАН 2: БЕСКОНЕЧНАЯ КОЛОДА =================
-const progressBar = document.getElementById('progress-bar');
 const cardDeck = document.getElementById('card-deck');
 const btnLeft = document.getElementById('btn-left');
 const btnRight = document.getElementById('btn-right');
 
-let currentIndex = 0;
 let isAnimating = false;
 let swipesSinceMatch = 0;
 let cardUid = 0;
@@ -367,32 +547,36 @@ function initInfiniteDeck() {
   if (deckInitialized) return;
   deckInitialized = true;
 
-  progressBar.innerHTML = '';
   cardDeck.innerHTML = '';
 
-  CONFIG.CARDS.forEach(() => {
-    const pill = document.createElement('div');
-    pill.className = 'progress-pill';
-    progressBar.appendChild(pill);
-  });
-
-  for (let offset = 2; offset >= 0; offset--) {
-    const idx = (currentIndex + offset) % CONFIG.CARDS.length;
-    cardDeck.appendChild(createCardElement(idx));
+  // Держим в DOM 3 карточки: верхнюю (последний ребёнок) + 2 под ней
+  for (let i = 0; i < 3; i++) {
+    cardDeck.prepend(createCardElement());
   }
 
   updateDeckState();
+  preloadUpcomingPhotos(3);
 }
 
-function createCardElement(cardIndex) {
-  const item = CONFIG.CARDS[cardIndex];
+function createCardElement() {
+  const photo = photoBag.next();
+  const name = nameBag.next();
+  const phrase = phraseBag.next();
   const uid = ++cardUid;
+
+  preloadUpcomingPhotos(3);
+
   const card = document.createElement('div');
   card.className = 'swipe-card';
   card.innerHTML = `
-    <img src="${item.photo}" alt="" draggable="false" />
+    <img alt="" draggable="false" />
     <div class="card-gradient"></div>
-    <div class="card-caption">${item.caption}</div>
+    <div class="card-profile">
+      <div class="card-name-row">
+        <span class="card-name"></span><span class="card-age-verified">, <span class="card-age"></span><svg class="verified-badge" viewBox="0 0 24 24" aria-hidden="true"><path fill="#2F9BFF" d="M12 2l2.39 1.72 2.94-.18 1.24 2.67 2.55 1.47-.46 2.91L22 13.15l-1.82 2.31.1 2.94-2.7 1.17-1.53 2.51-2.9-.54L10.55 23l-2.26-1.88-2.94.02-1.1-2.73-2.47-1.6.62-2.88L1 11.3l1.94-2.22.05-2.94 2.76-1.03L7.41 2.68l2.86.7L12 2z"/><path fill="#FFFFFF" d="M10.4 15.8l-3.2-3.2 1.4-1.4 1.8 1.8 4.9-4.9 1.4 1.4-6.3 6.3z"/></svg></span>
+      </div>
+      <p class="card-phrase"></p>
+    </div>
     <div class="card-heart-overlay">
       <svg viewBox="0 0 24 24">
         <defs>
@@ -405,17 +589,25 @@ function createCardElement(cardIndex) {
       </svg>
     </div>
   `;
+
+  const imgEl = card.querySelector('img');
+  imgEl.src = photo;
+  imgEl.onerror = () => {
+    if (!imgEl.dataset.fallbackUsed) {
+      imgEl.dataset.fallbackUsed = '1';
+      imgEl.src = CONFIG.FALLBACK_PHOTOS[0];
+    }
+  };
+
+  card.querySelector('.card-name').textContent = name;
+  card.querySelector('.card-age').textContent = String(CONFIG.AGE);
+  card.querySelector('.card-phrase').textContent = phrase;
+
   attachDragEvents(card);
   return card;
 }
 
 function updateDeckState() {
-  const pills = progressBar.querySelectorAll('.progress-pill');
-  pills.forEach((pill, i) => {
-    pill.classList.toggle('progress-pill--done', i < currentIndex);
-    pill.classList.toggle('progress-pill--active', i === currentIndex);
-  });
-
   const cards = Array.from(cardDeck.children);
   const topIndex = cards.length - 1;
 
@@ -496,10 +688,7 @@ function completeSwipe(direction) {
 
   setTimeout(() => {
     topCard.remove();
-    currentIndex = (currentIndex + 1) % CONFIG.CARDS.length;
-
-    const nextBackIdx = (currentIndex + 2) % CONFIG.CARDS.length;
-    cardDeck.prepend(createCardElement(nextBackIdx));
+    cardDeck.prepend(createCardElement());
     updateDeckState();
 
     isAnimating = false;
@@ -618,6 +807,8 @@ function launchConfetti() {
 
 // ================= СТАРТ =================
 function bootstrap() {
+  syncPhotosFromGitHub();
+
   const user = getTelegramUser();
   if (!user) return;
 
