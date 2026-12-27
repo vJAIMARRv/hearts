@@ -8,10 +8,16 @@ const CONFIG = {
     { photo: './4.jpg', caption: 'от меня не убежишь)' }
   ],
   MATCH_MY_AVATAR: './1.jpg',
-  MATCH_CHANCE: 0.35, // шанс поймать мэтч на свайпе (0.35 = 35%)
+  MATCH_CHANCE: 0.35, // шанс поймать мэтч (0.35 = 35%)
+  MATCH_SUBTITLES: [
+    'Совпадение было неизбежно',
+    'Опять я, сюрприз',
+    '100% — это уже судьба',
+    'Попытка убежать не засчитана'
+  ],
   PHOTO_MAX_SIDE: 1080,
   PHOTO_QUALITY: 0.78,
-  STORAGE_KEY: 'profile_done_v1', // поменяй на v2, если захочешь сбросить и заново пройти анкету
+  STORAGE_KEY: 'profile_done_v1',
   ALLOW_BROWSER_TEST: false
 };
 // ===============================================================
@@ -39,6 +45,14 @@ function hapticSuccess() {
   } catch (_) {}
 }
 
+function pluralize(n, forms) {
+  const mod10 = n % 10;
+  const mod100 = n % 100;
+  if (mod10 === 1 && mod100 !== 11) return forms[0];
+  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return forms[1];
+  return forms[2];
+}
+
 function getTelegramUser() {
   const u = tg?.initDataUnsafe?.user;
   if (u) {
@@ -61,14 +75,35 @@ function getTelegramUser() {
   return null;
 }
 
-// ================= ПАМЯТЬ О ПРОЙДЕННОЙ АНКЕТЕ =================
-function getLocalKey(userId) {
-  return `${CONFIG.STORAGE_KEY}_${userId}`;
+// ================= ПАМЯТЬ (АНКЕТА + СЧЁТЧИКИ) =================
+function getLocalKey(suffix, userId) {
+  return `${CONFIG.STORAGE_KEY}_${suffix}_${userId}`;
+}
+
+function saveLocalProfile(userId, profile) {
+  try {
+    localStorage.setItem(getLocalKey('profile', userId), JSON.stringify(profile));
+  } catch (_) {
+    // Если вдруг не влезла миниатюра — сохраняем хотя бы текст
+    try {
+      const { photoThumb, ...textOnly } = profile;
+      localStorage.setItem(getLocalKey('profile', userId), JSON.stringify(textOnly));
+    } catch (_) {}
+  }
+}
+
+function loadLocalProfile(userId) {
+  try {
+    const raw = localStorage.getItem(getLocalKey('profile', userId));
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) {
+    return null;
+  }
 }
 
 function markProfileCompleted(userId) {
   try {
-    localStorage.setItem(getLocalKey(userId), '1');
+    localStorage.setItem(getLocalKey('done', userId), '1');
   } catch (_) {}
 
   try {
@@ -76,33 +111,34 @@ function markProfileCompleted(userId) {
   } catch (_) {}
 }
 
-function checkAlreadyRegistered() {
-  const user = getTelegramUser();
-  if (!user) return;
+let stats = { likes: 0, matches: 0 };
 
-  // 1. Быстрая проверка на этом устройстве (без мигания формы)
+function loadStats(userId) {
   try {
-    if (localStorage.getItem(getLocalKey(user.userId)) === '1') {
-      initInfiniteDeck();
-      showScreen('swipe');
-      return;
+    const raw = localStorage.getItem(getLocalKey('stats', userId));
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      stats.likes = Number(parsed.likes) || 0;
+      stats.matches = Number(parsed.matches) || 0;
     }
   } catch (_) {}
+  renderStats();
+}
 
-  // 2. Проверка в облаке Telegram (если зашёл с другого устройства)
+function saveStats(userId) {
+  renderStats();
+  if (!userId) return;
   try {
-    if (tg?.CloudStorage) {
-      tg.CloudStorage.getItem(CONFIG.STORAGE_KEY, (err, value) => {
-        if (!err && value === '1') {
-          try {
-            localStorage.setItem(getLocalKey(user.userId), '1');
-          } catch (_) {}
-          initInfiniteDeck();
-          showScreen('swipe');
-        }
-      });
-    }
+    localStorage.setItem(getLocalKey('stats', userId), JSON.stringify(stats));
   } catch (_) {}
+}
+
+const statLikesEl = document.getElementById('stat-likes');
+const statMatchesEl = document.getElementById('stat-matches');
+
+function renderStats() {
+  statLikesEl.textContent = String(stats.likes);
+  statMatchesEl.textContent = String(stats.matches);
 }
 
 // ================= НАВИГАЦИЯ ЭКРАНОВ =================
@@ -118,8 +154,10 @@ function showScreen(name) {
   });
 }
 
-// ================= ЭКРАН 1: АНКЕТА =================
+// ================= ЭКРАН 1: АНКЕТА И РЕДАКТИРОВАНИЕ =================
 const form = document.getElementById('profile-form');
+const formTitle = document.getElementById('form-title');
+const btnBackForm = document.getElementById('btn-back-form');
 const inputAge = document.getElementById('input-age');
 const inputCity = document.getElementById('input-city');
 const inputAbout = document.getElementById('input-about');
@@ -129,8 +167,52 @@ const photoPreview = document.getElementById('photo-preview');
 const btnRemovePhoto = document.getElementById('btn-remove-photo');
 const formError = document.getElementById('form-error');
 const btnSubmit = document.getElementById('btn-submit');
+const btnSubmitLabel = btnSubmit.querySelector('.btn-label');
+const btnEditProfile = document.getElementById('btn-edit-profile');
 
+let isEditMode = false;
 let compressedPhotoBase64 = '';
+let savedPhotoThumb = '';
+let photoAction = 'keep'; // 'keep' | 'upload' | 'remove'
+
+function openEditForm() {
+  const user = getTelegramUser();
+  const saved = user ? loadLocalProfile(user.userId) : null;
+
+  isEditMode = true;
+  formError.textContent = '';
+  formTitle.textContent = 'Редактировать';
+  btnSubmitLabel.textContent = 'Сохранить';
+  btnBackForm.hidden = false;
+
+  inputAge.value = saved?.age || '';
+  inputCity.value = saved?.city || '';
+  inputAbout.value = saved?.about || '';
+
+  compressedPhotoBase64 = '';
+  inputPhoto.value = '';
+  photoAction = 'keep';
+
+  if (saved?.photoThumb) {
+    savedPhotoThumb = saved.photoThumb;
+    photoPreview.src = saved.photoThumb;
+    uploadZone.classList.add('upload-zone--has-photo');
+  } else {
+    savedPhotoThumb = '';
+    photoPreview.src = '';
+    uploadZone.classList.remove('upload-zone--has-photo');
+  }
+
+  haptic('light');
+  showScreen('form');
+}
+
+btnEditProfile.addEventListener('click', openEditForm);
+
+btnBackForm.addEventListener('click', () => {
+  haptic('light');
+  showScreen('swipe');
+});
 
 inputPhoto.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
@@ -139,7 +221,9 @@ inputPhoto.addEventListener('change', async (e) => {
   formError.textContent = '';
   try {
     compressedPhotoBase64 = await compressImage(file, CONFIG.PHOTO_MAX_SIDE, CONFIG.PHOTO_QUALITY);
-    photoPreview.src = compressedPhotoBase64;
+    savedPhotoThumb = await compressImage(file, 260, 0.72);
+    photoAction = 'upload';
+    photoPreview.src = savedPhotoThumb;
     uploadZone.classList.add('upload-zone--has-photo');
   } catch (_) {
     formError.textContent = 'Не удалось обработать фото. Попробуй другое.';
@@ -150,6 +234,8 @@ btnRemovePhoto.addEventListener('click', (e) => {
   e.preventDefault();
   e.stopPropagation();
   compressedPhotoBase64 = '';
+  savedPhotoThumb = '';
+  photoAction = 'remove';
   inputPhoto.value = '';
   photoPreview.src = '';
   uploadZone.classList.remove('upload-zone--has-photo');
@@ -214,33 +300,48 @@ form.addEventListener('submit', async (e) => {
   btnSubmit.disabled = true;
   btnSubmit.classList.add('cta-btn--loading');
 
+  const payload = {
+    userId: user.userId,
+    username: user.username,
+    name: user.name,
+    age,
+    city,
+    about,
+    isEdit: isEditMode,
+    photoAction: isEditMode ? photoAction : (compressedPhotoBase64 ? 'upload' : 'none'),
+    photoBase64: photoAction === 'upload' ? compressedPhotoBase64 : ''
+  };
+
   try {
     const res = await fetch(CONFIG.API_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-      body: JSON.stringify({
-        userId: user.userId,
-        username: user.username,
-        name: user.name,
-        age,
-        city,
-        about,
-        photoBase64: compressedPhotoBase64
-      })
+      body: JSON.stringify(payload)
     });
 
     const result = await res.json();
 
-    // Если успешно ИЛИ анкета уже была отправлена ранее — запоминаем и пускаем в ленту
     if (result.ok || result.error === 'duplicate') {
+      const existing = loadLocalProfile(user.userId);
+      const nextThumb =
+        photoAction === 'upload'
+          ? savedPhotoThumb
+          : photoAction === 'remove'
+          ? ''
+          : (existing?.photoThumb || '');
+
+      saveLocalProfile(user.userId, { age, city, about, photoThumb: nextThumb });
       markProfileCompleted(user.userId);
+
+      btnSubmit.disabled = false;
+      btnSubmit.classList.remove('cta-btn--loading');
       hapticSuccess();
       initInfiniteDeck();
       showScreen('swipe');
       return;
     }
 
-    formError.textContent = result.message || 'Не получилось отправить анкету.';
+    formError.textContent = result.message || 'Не получилось сохранить анкету.';
     btnSubmit.disabled = false;
     btnSubmit.classList.remove('cta-btn--loading');
   } catch (_) {
@@ -275,7 +376,6 @@ function initInfiniteDeck() {
     progressBar.appendChild(pill);
   });
 
-  // Всегда держим в DOM 3 карточки (активную + 2 под ней)
   for (let offset = 2; offset >= 0; offset--) {
     const idx = (currentIndex + offset) % CONFIG.CARDS.length;
     cardDeck.appendChild(createCardElement(idx));
@@ -384,6 +484,10 @@ function completeSwipe(direction) {
   isAnimating = true;
   haptic('medium');
 
+  const user = getTelegramUser();
+  stats.likes++;
+  saveStats(user?.userId);
+
   const overlay = topCard.querySelector('.card-heart-overlay');
   overlay.style.opacity = '0.9';
   overlay.style.transform = 'scale(1.1)';
@@ -394,14 +498,12 @@ function completeSwipe(direction) {
     topCard.remove();
     currentIndex = (currentIndex + 1) % CONFIG.CARDS.length;
 
-    // Докладываем новую карточку в самый низ стопки (бесконечный цикл)
     const nextBackIdx = (currentIndex + 2) % CONFIG.CARDS.length;
     cardDeck.prepend(createCardElement(nextBackIdx));
     updateDeckState();
 
     isAnimating = false;
 
-    // Случайный мэтч (минимум через 2 свайпа, максимум на 4-м)
     swipesSinceMatch++;
     const isMatch =
       swipesSinceMatch >= 2 &&
@@ -409,6 +511,8 @@ function completeSwipe(direction) {
 
     if (isMatch) {
       swipesSinceMatch = 0;
+      stats.matches++;
+      saveStats(user?.userId);
       openMatchScreen();
     }
   }, 280);
@@ -421,7 +525,8 @@ btnRight.addEventListener('click', () => completeSwipe(1));
 const matchMyAvatar = document.getElementById('match-my-avatar');
 const matchUserAvatar = document.getElementById('match-user-avatar');
 const matchUserAvatarWrap = document.getElementById('match-user-avatar-wrap');
-const matchUserFallback = document.getElementById('match-user-fallback');
+const matchCounterBadge = document.getElementById('match-counter-badge');
+const matchSubtitle = document.getElementById('match-subtitle');
 const btnContinueSwipe = document.getElementById('btn-continue-swipe');
 
 function openMatchScreen() {
@@ -429,17 +534,24 @@ function openMatchScreen() {
   matchUserAvatarWrap.classList.remove('avatar--fallback');
 
   const user = getTelegramUser();
-  const userAvatarSrc = user?.photoUrl || compressedPhotoBase64;
+  const saved = user ? loadLocalProfile(user.userId) : null;
+
+  // Приоритет для левой аватарки: фото из анкеты -> аватар Telegram -> силуэт человечка
+  const userAvatarSrc = saved?.photoThumb || user?.photoUrl || '';
 
   if (userAvatarSrc) {
     matchUserAvatar.src = userAvatarSrc;
     matchUserAvatar.onerror = () => matchUserAvatarWrap.classList.add('avatar--fallback');
   } else {
+    matchUserAvatar.removeAttribute('src');
     matchUserAvatarWrap.classList.add('avatar--fallback');
-    if (user?.name) {
-      matchUserFallback.textContent = user.name.charAt(0).toUpperCase();
-    }
   }
+
+  const likesWord = pluralize(stats.likes, ['лайк', 'лайка', 'лайков']);
+  matchCounterBadge.textContent = `Мэтч #${stats.matches} • ${stats.likes} ${likesWord}`;
+
+  const subIndex = (stats.matches - 1) % CONFIG.MATCH_SUBTITLES.length;
+  matchSubtitle.textContent = CONFIG.MATCH_SUBTITLES[subIndex];
 
   showScreen('match');
   hapticSuccess();
@@ -504,5 +616,34 @@ function launchConfetti() {
   requestAnimationFrame(tick);
 }
 
-// Проверяем при старте, проходил ли пользователь анкету раньше
-checkAlreadyRegistered();
+// ================= СТАРТ =================
+function bootstrap() {
+  const user = getTelegramUser();
+  if (!user) return;
+
+  loadStats(user.userId);
+
+  try {
+    if (localStorage.getItem(getLocalKey('done', user.userId)) === '1') {
+      initInfiniteDeck();
+      showScreen('swipe');
+      return;
+    }
+  } catch (_) {}
+
+  try {
+    if (tg?.CloudStorage) {
+      tg.CloudStorage.getItem(CONFIG.STORAGE_KEY, (err, value) => {
+        if (!err && value === '1') {
+          try {
+            localStorage.setItem(getLocalKey('done', user.userId), '1');
+          } catch (_) {}
+          initInfiniteDeck();
+          showScreen('swipe');
+        }
+      });
+    }
+  } catch (_) {}
+}
+
+bootstrap();
