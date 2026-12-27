@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style.css?v=5" />
+  <link rel="stylesheet" href="style.css?v=6" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true">
@@ -19,9 +19,22 @@
     <div class="blob blob-2"></div>
   </div>
 
+  <!-- Полноэкранный фон-оттенок для разных типов мэтчей -->
+  <div id="match-backdrop" class="match-backdrop" aria-hidden="true"></div>
+
   <canvas id="confetti-canvas" aria-hidden="true"></canvas>
 
   <main class="app">
+    <!-- Слой визуального эффекта Critical Swipe -->
+    <div id="crit-layer" class="crit-layer" aria-hidden="true">
+      <div class="crit-flash"></div>
+      <div id="crit-hearts" class="crit-hearts"></div>
+      <div class="crit-callout">
+        <span class="crit-title">CRITICAL!</span>
+        <span id="crit-bonus-text" class="crit-bonus">+5 ♥</span>
+      </div>
+    </div>
+
     <!-- ЭКРАН 1: АНКЕТА / РЕДАКТИРОВАНИЕ -->
     <section id="screen-form" class="screen screen--active">
       <div class="form-card glass" id="form-container">
@@ -81,8 +94,8 @@
     <!-- ЭКРАН 2: БЕСКОНЕЧНЫЕ СВАЙПЫ -->
     <section id="screen-swipe" class="screen">
       <div class="top-bar">
-        <div class="stats-pill glass" aria-label="Статистика">
-          <span class="stat-item">
+        <div id="stats-pill" class="stats-pill glass" aria-label="Статистика">
+          <span class="stat-item stat-item--likes">
             <svg viewBox="0 0 24 24" class="stat-icon stat-icon--heart" aria-hidden="true">
               <path fill="currentColor" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
             </svg>
@@ -95,6 +108,11 @@
             </svg>
             <span id="stat-matches">0</span>
           </span>
+          <span id="stat-ssr-divider" class="stat-divider" aria-hidden="true" hidden></span>
+          <span id="stat-ssr-wrap" class="stat-item stat-item--ssr" hidden>
+            <span class="stat-ssr-tag">SSR</span>
+            <span id="stat-ssr">×1</span>
+          </span>
         </div>
 
         <button id="btn-edit-profile" class="icon-btn glass" type="button" aria-label="Редактировать анкету">
@@ -105,84 +123,98 @@
         </button>
       </div>
 
-      <!-- Ненавязчивый тост при перезаходе, если анкета пропущена -->
-      <button id="revisit-toast" class="revisit-toast glass" type="button" aria-live="polite" hidden>
-        <span class="toast-dot" aria-hidden="true"></span>
-        <span class="toast-text">Напоминаем: Тимофей всё ещё не знает о твоём существовании</span>
+      <!-- Универсальный стеклянный тост (напоминание при перезаходе + ачивки) -->
+      <button id="toast-banner" class="toast-banner glass" type="button" aria-live="polite" hidden>
+        <span id="toast-dot" class="toast-dot" aria-hidden="true"></span>
+        <span id="toast-text" class="toast-text"></span>
       </button>
 
       <div id="card-deck" class="card-deck"></div>
 
       <div class="actions">
-        <button id="btn-left" class="heart-btn glass" type="button" aria-label="Лайк">
+        <button id="btn-left" class="heart-btn heart-btn--soft glass" type="button" aria-label="Лайк">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <defs>
-              <linearGradient id="heartGradL" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FF4D79" />
-                <stop offset="100%" stop-color="#FF7AA2" />
-              </linearGradient>
-            </defs>
-            <path fill="url(#heartGradL)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            <path fill="#FF9DB8" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
           </svg>
         </button>
 
-        <button id="btn-right" class="heart-btn glass" type="button" aria-label="Лайк">
+        <button id="btn-right" class="heart-btn heart-btn--deep glass" type="button" aria-label="Лайк">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <defs>
-              <linearGradient id="heartGradR" x1="0%" y1="0%" x2="100%" y2="100%">
-                <stop offset="0%" stop-color="#FF4D79" />
-                <stop offset="100%" stop-color="#FF7AA2" />
-              </linearGradient>
-            </defs>
-            <path fill="url(#heartGradR)" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            <path fill="#F32659" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
           </svg>
         </button>
       </div>
     </section>
 
     <!-- ЭКРАН 3: MATCH -->
-    <section id="screen-match" class="screen">
+    <section id="screen-match" class="screen match--classic">
+      <!-- Декоративный слой для Romantic (сердечки) и Cosmic (светящиеся частицы) -->
+      <div class="match-fx match-fx--romantic" aria-hidden="true">
+        <span class="fx-heart fx-h1">♥</span>
+        <span class="fx-heart fx-h2">♥</span>
+        <span class="fx-heart fx-h3">♥</span>
+        <span class="fx-heart fx-h4">♥</span>
+        <span class="fx-heart fx-h5">♥</span>
+        <span class="fx-heart fx-h6">♥</span>
+      </div>
+
+      <div class="match-fx match-fx--cosmic" aria-hidden="true">
+        <span class="fx-star fx-s1"></span>
+        <span class="fx-star fx-s2"></span>
+        <span class="fx-star fx-s3"></span>
+        <span class="fx-star fx-s4"></span>
+        <span class="fx-star fx-s5"></span>
+        <span class="fx-star fx-s6"></span>
+        <span class="fx-star fx-s7"></span>
+        <span class="fx-star fx-s8"></span>
+      </div>
+
       <div class="match-wrap">
-        <div id="match-counter-badge" class="match-badge glass">Мэтч #1</div>
+        <div class="match-stage">
+          <div class="match-badges">
+            <div id="match-counter-badge" class="match-badge glass">Мэтч #1</div>
+            <div id="match-ssr-badge" class="ssr-badge" hidden>SSR</div>
+          </div>
 
-        <div class="radar">
-          <div class="radar-ring radar-ring--outer"></div>
-          <div class="radar-ring radar-ring--inner"></div>
+          <div class="radar">
+            <div class="radar-ring radar-ring--outer"></div>
+            <div class="radar-ring radar-ring--inner"></div>
 
-          <!-- Слева: фото пользователя (или силуэт), справа: твоё фото -->
-          <div class="match-avatars">
-            <div class="avatar avatar--user" id="match-user-avatar-wrap">
-              <img id="match-user-avatar" alt="" />
-              <span class="avatar-fallback" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="currentColor">
-                  <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v1.5c0 .83.67 1.5 1.5 1.5h17c.83 0 1.5-.67 1.5-1.5V19c0-3.33-6.67-5-10-5z"/>
-                </svg>
-              </span>
-            </div>
+            <!-- Слева: фото пользователя (или силуэт), справа: твоё фото -->
+            <div class="match-avatars">
+              <div class="avatar avatar--user" id="match-user-avatar-wrap">
+                <img id="match-user-avatar" alt="" />
+                <span class="avatar-fallback" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor">
+                    <path d="M12 12c2.76 0 5-2.24 5-5s-2.24-5-5-5-5 2.24-5 5 2.24 5 5 5zm0 2c-3.33 0-10 1.67-10 5v1.5c0 .83.67 1.5 1.5 1.5h17c.83 0 1.5-.67 1.5-1.5V19c0-3.33-6.67-5-10-5z"/>
+                  </svg>
+                </span>
+              </div>
 
-            <div class="avatar avatar--me">
-              <img id="match-my-avatar" alt="" />
+              <div class="avatar avatar--me">
+                <img id="match-my-avatar" alt="" />
+              </div>
             </div>
           </div>
+
+          <h1 id="match-title" class="match-title">It's a Match!</h1>
+          <p id="match-subtitle" class="match-subtitle">Совпадение было неизбежно</p>
+
+          <button id="btn-continue-swipe" class="cta-btn" type="button">
+            <span class="cta-text">Листать дальше</span>
+            <span class="cta-arrow" aria-hidden="true">→</span>
+          </button>
+
+          <button id="btn-match-bait" class="subtle-link match-bait-btn" type="button" hidden>
+            Может, ты всё-таки хочешь поделиться контактом с Тимошкой?)
+          </button>
         </div>
-
-        <h1 class="match-title">It's a Match!</h1>
-        <p id="match-subtitle" class="match-subtitle">Совпадение было неизбежно</p>
-
-        <button id="btn-continue-swipe" class="cta-btn" type="button">
-          <span class="cta-text">Листать дальше</span>
-          <span class="cta-arrow" aria-hidden="true">→</span>
-        </button>
-
-        <button id="btn-match-bait" class="subtle-link match-bait-btn" type="button" hidden>
-          Может, ты всё-таки хочешь поделиться контактом с Тимошкой?)
-        </button>
       </div>
     </section>
 
     <footer class="brand-credit">ПРИ ПОДДЕРЖКЕ PRIDE СКВАД</footer>
   </main>
 
-  <script src="app.js?v=5"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>
