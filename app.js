@@ -69,6 +69,8 @@ const CONFIG = {
     'Приложение не даёт мне покинуть твою анкету.'
   ],
   MATCH_CHANCE: 0.35, // рандомный мэтч на 2–4 свайпе, первый после мэтча всегда без мэтча
+  MATCH_REMINDER_CHANCE: 0.28, // шанс мягкого байта на экране мэтча, если анкета пропущена
+  REVISIT_TOAST_MS: 4200, // длительность показа тоста при перезаходе
   MATCH_SUBTITLES: [
     'Совпадение было неизбежно',
     'Опять я, сюрприз',
@@ -232,7 +234,6 @@ async function syncPhotosFromGitHub() {
   preloadImage(CONFIG.MATCH_MY_AVATAR);
   preloadUpcomingPhotos(3);
 
-  // Если свежий кэш уже есть — лишний запрос к GitHub API не делаем
   if (readCachedPhotos()) return;
 
   try {
@@ -258,12 +259,20 @@ async function syncPhotosFromGitHub() {
   }
 }
 
-// ================= ПАМЯТЬ (АНКЕТА + СЧЁТЧИКИ) =================
+// ================= ПАМЯТЬ (АНКЕТА, ПРОПУСК И СЧЁТЧИКИ) =================
+const SKIPPED_CLOUD_KEY = `${CONFIG.STORAGE_KEY}_skipped`;
+const STATS_CLOUD_KEY = `${CONFIG.STORAGE_KEY}_stats`;
+
+let isProfileCompleted = false;
+let isProfileSkipped = false;
+let userInteractedWithForm = false;
+
 function getLocalKey(suffix, userId) {
   return `${CONFIG.STORAGE_KEY}_${suffix}_${userId}`;
 }
 
 function saveLocalProfile(userId, profile) {
+  if (!userId) return;
   try {
     localStorage.setItem(getLocalKey('profile', userId), JSON.stringify(profile));
   } catch (_) {
@@ -275,6 +284,7 @@ function saveLocalProfile(userId, profile) {
 }
 
 function loadLocalProfile(userId) {
+  if (!userId) return null;
   try {
     const raw = localStorage.getItem(getLocalKey('profile', userId));
     return raw ? JSON.parse(raw) : null;
@@ -284,36 +294,40 @@ function loadLocalProfile(userId) {
 }
 
 function markProfileCompleted(userId) {
-  try {
-    localStorage.setItem(getLocalKey('done', userId), '1');
-  } catch (_) {}
+  isProfileCompleted = true;
+  isProfileSkipped = false;
+  hideRevisitToast();
+
+  if (userId) {
+    try {
+      localStorage.setItem(getLocalKey('done', userId), '1');
+      localStorage.removeItem(getLocalKey('skipped', userId));
+    } catch (_) {}
+  }
 
   try {
     tg?.CloudStorage?.setItem(CONFIG.STORAGE_KEY, '1');
+    tg?.CloudStorage?.removeItem?.(SKIPPED_CLOUD_KEY);
+  } catch (_) {}
+}
+
+function markProfileSkipped(userId) {
+  if (isProfileCompleted) return;
+  isProfileSkipped = true;
+
+  if (userId) {
+    try {
+      localStorage.setItem(getLocalKey('skipped', userId), '1');
+    } catch (_) {}
+  }
+
+  try {
+    tg?.CloudStorage?.setItem(SKIPPED_CLOUD_KEY, '1');
   } catch (_) {}
 }
 
 let stats = { likes: 0, matches: 0 };
-
-function loadStats(userId) {
-  try {
-    const raw = localStorage.getItem(getLocalKey('stats', userId));
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      stats.likes = Number(parsed.likes) || 0;
-      stats.matches = Number(parsed.matches) || 0;
-    }
-  } catch (_) {}
-  renderStats();
-}
-
-function saveStats(userId) {
-  renderStats();
-  if (!userId) return;
-  try {
-    localStorage.setItem(getLocalKey('stats', userId), JSON.stringify(stats));
-  } catch (_) {}
-}
+let statsSyncTimer = null;
 
 const statLikesEl = document.getElementById('stat-likes');
 const statMatchesEl = document.getElementById('stat-matches');
@@ -321,6 +335,52 @@ const statMatchesEl = document.getElementById('stat-matches');
 function renderStats() {
   statLikesEl.textContent = String(stats.likes);
   statMatchesEl.textContent = String(stats.matches);
+}
+
+function loadStats(userId) {
+  if (userId) {
+    try {
+      const raw = localStorage.getItem(getLocalKey('stats', userId));
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        stats.likes = Number(parsed.likes) || 0;
+        stats.matches = Number(parsed.matches) || 0;
+      }
+    } catch (_) {}
+  }
+  renderStats();
+
+  try {
+    tg?.CloudStorage?.getItem(STATS_CLOUD_KEY, (err, value) => {
+      if (err || !value) return;
+      try {
+        const cloud = JSON.parse(value);
+        stats.likes = Math.max(stats.likes, Number(cloud.likes) || 0);
+        stats.matches = Math.max(stats.matches, Number(cloud.matches) || 0);
+        if (userId) {
+          localStorage.setItem(getLocalKey('stats', userId), JSON.stringify(stats));
+        }
+        renderStats();
+      } catch (_) {}
+    });
+  } catch (_) {}
+}
+
+function saveStats(userId) {
+  renderStats();
+  if (!userId) return;
+
+  const serialized = JSON.stringify(stats);
+  try {
+    localStorage.setItem(getLocalKey('stats', userId), serialized);
+  } catch (_) {}
+
+  clearTimeout(statsSyncTimer);
+  statsSyncTimer = setTimeout(() => {
+    try {
+      tg?.CloudStorage?.setItem(STATS_CLOUD_KEY, JSON.stringify(stats));
+    } catch (_) {}
+  }, 600);
 }
 
 // ================= НАВИГАЦИЯ ЭКРАНОВ =================
@@ -336,10 +396,50 @@ function showScreen(name) {
   });
 }
 
+// ================= НЕНАВЯЗЧИВЫЙ ТОСТ ПРИ ПЕРЕЗАХОДЕ =================
+const revisitToast = document.getElementById('revisit-toast');
+let toastHideTimer = null;
+let toastCleanupTimer = null;
+
+function showRevisitToast() {
+  if (isProfileCompleted) return;
+
+  clearTimeout(toastHideTimer);
+  clearTimeout(toastCleanupTimer);
+
+  revisitToast.hidden = false;
+  requestAnimationFrame(() => {
+    requestAnimationFrame(() => {
+      revisitToast.classList.add('revisit-toast--visible');
+    });
+  });
+
+  toastHideTimer = setTimeout(() => {
+    hideRevisitToast();
+  }, CONFIG.REVISIT_TOAST_MS);
+}
+
+function hideRevisitToast() {
+  clearTimeout(toastHideTimer);
+  clearTimeout(toastCleanupTimer);
+  revisitToast.classList.remove('revisit-toast--visible');
+  toastCleanupTimer = setTimeout(() => {
+    if (!revisitToast.classList.contains('revisit-toast--visible')) {
+      revisitToast.hidden = true;
+    }
+  }, 300);
+}
+
+revisitToast.addEventListener('click', () => {
+  hideRevisitToast();
+  openFormScreen({ allowBack: true });
+});
+
 // ================= ЭКРАН 1: АНКЕТА И РЕДАКТИРОВАНИЕ =================
 const form = document.getElementById('profile-form');
 const formTitle = document.getElementById('form-title');
 const btnBackForm = document.getElementById('btn-back-form');
+const btnSkipForm = document.getElementById('btn-skip-form');
 const inputAge = document.getElementById('input-age');
 const inputCity = document.getElementById('input-city');
 const inputAbout = document.getElementById('input-about');
@@ -357,42 +457,68 @@ let compressedPhotoBase64 = '';
 let savedPhotoThumb = '';
 let photoAction = 'keep'; // 'keep' | 'upload' | 'remove'
 
-function openEditForm() {
+[inputAge, inputCity, inputAbout].forEach((el) => {
+  el.addEventListener('input', () => {
+    userInteractedWithForm = true;
+  });
+});
+
+function openFormScreen({ allowBack }) {
   const user = getTelegramUser();
   const saved = user ? loadLocalProfile(user.userId) : null;
 
-  isEditMode = true;
   formError.textContent = '';
-  formTitle.textContent = 'Редактировать';
-  btnSubmitLabel.textContent = 'Сохранить';
-  btnBackForm.hidden = false;
+  btnBackForm.hidden = !allowBack;
+  // Ссылку «пропустить» показываем только при первом входе, когда нет кнопки «←»
+  btnSkipForm.hidden = allowBack || isProfileCompleted;
 
-  inputAge.value = saved?.age || '';
-  inputCity.value = saved?.city || '';
-  inputAbout.value = saved?.about || '';
+  if (isProfileCompleted) {
+    isEditMode = true;
+    formTitle.textContent = 'Редактировать';
+    btnSubmitLabel.textContent = 'Сохранить';
 
-  compressedPhotoBase64 = '';
-  inputPhoto.value = '';
-  photoAction = 'keep';
+    inputAge.value = saved?.age || '';
+    inputCity.value = saved?.city || '';
+    inputAbout.value = saved?.about || '';
 
-  if (saved?.photoThumb) {
-    savedPhotoThumb = saved.photoThumb;
-    photoPreview.src = saved.photoThumb;
-    uploadZone.classList.add('upload-zone--has-photo');
+    compressedPhotoBase64 = '';
+    inputPhoto.value = '';
+    photoAction = 'keep';
+
+    if (saved?.photoThumb) {
+      savedPhotoThumb = saved.photoThumb;
+      photoPreview.src = saved.photoThumb;
+      uploadZone.classList.add('upload-zone--has-photo');
+    } else {
+      savedPhotoThumb = '';
+      photoPreview.src = '';
+      uploadZone.classList.remove('upload-zone--has-photo');
+    }
   } else {
-    savedPhotoThumb = '';
-    photoPreview.src = '';
-    uploadZone.classList.remove('upload-zone--has-photo');
+    isEditMode = false;
+    formTitle.textContent = 'Твоя анкета';
+    btnSubmitLabel.textContent = 'Отправить';
   }
 
   haptic('light');
   showScreen('form');
 }
 
-btnEditProfile.addEventListener('click', openEditForm);
+btnEditProfile.addEventListener('click', () => {
+  hideRevisitToast();
+  openFormScreen({ allowBack: true });
+});
 
 btnBackForm.addEventListener('click', () => {
   haptic('light');
+  showScreen('swipe');
+});
+
+btnSkipForm.addEventListener('click', () => {
+  const user = getTelegramUser();
+  markProfileSkipped(user?.userId);
+  haptic('light');
+  initInfiniteDeck();
   showScreen('swipe');
 });
 
@@ -400,6 +526,7 @@ inputPhoto.addEventListener('change', async (e) => {
   const file = e.target.files?.[0];
   if (!file) return;
 
+  userInteractedWithForm = true;
   formError.textContent = '';
   try {
     compressedPhotoBase64 = await compressImage(file, CONFIG.PHOTO_MAX_SIDE, CONFIG.PHOTO_QUALITY);
@@ -717,8 +844,10 @@ const matchUserAvatarWrap = document.getElementById('match-user-avatar-wrap');
 const matchCounterBadge = document.getElementById('match-counter-badge');
 const matchSubtitle = document.getElementById('match-subtitle');
 const btnContinueSwipe = document.getElementById('btn-continue-swipe');
+const btnMatchBait = document.getElementById('btn-match-bait');
 
 function openMatchScreen() {
+  hideRevisitToast();
   matchMyAvatar.src = CONFIG.MATCH_MY_AVATAR;
   matchUserAvatarWrap.classList.remove('avatar--fallback');
 
@@ -742,6 +871,10 @@ function openMatchScreen() {
   const subIndex = (stats.matches - 1) % CONFIG.MATCH_SUBTITLES.length;
   matchSubtitle.textContent = CONFIG.MATCH_SUBTITLES[subIndex];
 
+  // Мягкий байт заполнить анкету (~28% шанс, только если анкета ещё не заполнена)
+  const shouldShowBait = !isProfileCompleted && Math.random() < CONFIG.MATCH_REMINDER_CHANCE;
+  btnMatchBait.hidden = !shouldShowBait;
+
   showScreen('match');
   hapticSuccess();
   launchConfetti();
@@ -750,6 +883,10 @@ function openMatchScreen() {
 btnContinueSwipe.addEventListener('click', () => {
   haptic('light');
   showScreen('swipe');
+});
+
+btnMatchBait.addEventListener('click', () => {
+  openFormScreen({ allowBack: true });
 });
 
 function launchConfetti() {
@@ -814,26 +951,54 @@ function bootstrap() {
 
   loadStats(user.userId);
 
-  try {
-    if (localStorage.getItem(getLocalKey('done', user.userId)) === '1') {
-      initInfiniteDeck();
-      showScreen('swipe');
-      return;
-    }
-  } catch (_) {}
+  let localDone = false;
+  let localSkipped = false;
 
   try {
-    if (tg?.CloudStorage) {
-      tg.CloudStorage.getItem(CONFIG.STORAGE_KEY, (err, value) => {
-        if (!err && value === '1') {
+    localDone = localStorage.getItem(getLocalKey('done', user.userId)) === '1';
+    localSkipped = localStorage.getItem(getLocalKey('skipped', user.userId)) === '1';
+  } catch (_) {}
+
+  if (localDone) {
+    isProfileCompleted = true;
+    initInfiniteDeck();
+    showScreen('swipe');
+    return;
+  }
+
+  if (localSkipped) {
+    isProfileSkipped = true;
+    initInfiniteDeck();
+    showScreen('swipe');
+    showRevisitToast();
+  }
+
+  // Сверяем с облаком Telegram (если анкету заполнили или пропустили с другого устройства)
+  try {
+    if (!tg?.CloudStorage) return;
+
+    tg.CloudStorage.getItem(CONFIG.STORAGE_KEY, (err, doneVal) => {
+      if (!err && doneVal === '1') {
+        markProfileCompleted(user.userId);
+        initInfiniteDeck();
+        showScreen('swipe');
+        return;
+      }
+
+      if (localSkipped) return;
+
+      tg.CloudStorage.getItem(SKIPPED_CLOUD_KEY, (skipErr, skipVal) => {
+        if (!skipErr && skipVal === '1' && !isProfileCompleted && !userInteractedWithForm) {
+          isProfileSkipped = true;
           try {
-            localStorage.setItem(getLocalKey('done', user.userId), '1');
+            localStorage.setItem(getLocalKey('skipped', user.userId), '1');
           } catch (_) {}
           initInfiniteDeck();
           showScreen('swipe');
+          showRevisitToast();
         }
       });
-    }
+    });
   } catch (_) {}
 }
 
