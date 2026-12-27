@@ -627,3 +627,22 @@ html, body {
   justify-content: center;
   box-shadow: 0 12px 26px rgba(255, 77, 121, 0.32);
 }
+/* Ненавязчивая подпись снизу */
+.brand-credit {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: max(6px, env(safe-area-inset-bottom));
+  z-index: 5;
+  text-align: center;
+  font-size: 9px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  color: var(--text-muted);
+  opacity: 0.42;
+  pointer-events: none;
+}
+
+.screen {
+  bottom: max(30px, calc(env(safe-area-inset-bottom) + 18px));
+}
