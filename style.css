@@ -175,6 +175,22 @@ html, body {
   pointer-events: none;
 }
 
+.brand-credit-link {
+  display: inline-block;
+  padding: 6px 10px;
+  margin: -6px -10px;
+  color: inherit;
+  text-decoration: none;
+  pointer-events: auto;
+  cursor: pointer;
+  transition: opacity 0.16s ease, color 0.16s ease;
+}
+
+.brand-credit-link:active {
+  color: var(--text-main);
+  opacity: 0.85;
+}
+
 /* Аккуратная текстовая кнопка-ссылка (для пропуска и байта на мэтче) */
 .subtle-link {
   display: inline-block;

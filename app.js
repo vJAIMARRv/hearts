@@ -984,11 +984,14 @@ function createCardElement() {
   `;
 
   const imgEl = card.querySelector('img');
+  card.dataset.photo = photo;
   imgEl.src = photo;
   imgEl.onerror = () => {
     if (!imgEl.dataset.fallbackUsed) {
       imgEl.dataset.fallbackUsed = '1';
-      imgEl.src = CONFIG.FALLBACK_PHOTOS[0];
+      const fallback = CONFIG.FALLBACK_PHOTOS[0];
+      card.dataset.photo = fallback;
+      imgEl.src = fallback;
     }
   };
 
@@ -1086,7 +1089,7 @@ function rollMatchType() {
   return 'cosmic';
 }
 
-function triggerMatch(userId) {
+function triggerMatch(userId, matchedPhoto) {
   if (activeScreen !== 'swipe') return;
 
   const matchType = rollMatchType();
@@ -1097,7 +1100,7 @@ function triggerMatch(userId) {
 
   saveStats(userId);
   checkAchievements(userId);
-  openMatchScreen(matchType);
+  openMatchScreen(matchType, matchedPhoto);
 }
 
 function completeSwipe(direction) {
@@ -1105,6 +1108,11 @@ function completeSwipe(direction) {
   if (isAnimating || !topCard) return;
 
   isAnimating = true;
+
+  const swipedPhoto =
+    topCard.dataset.photo ||
+    topCard.querySelector('img')?.getAttribute('src') ||
+    CONFIG.MATCH_MY_AVATAR;
 
   const user = getTelegramUser();
   const isCrit = Math.random() < CONFIG.CRIT_CHANCE;
@@ -1153,10 +1161,10 @@ function completeSwipe(direction) {
         // Откладываем мэтч, чтобы пользователь успел увидеть эффект CRITICAL!
         pendingMatchTimer = setTimeout(() => {
           pendingMatchTimer = null;
-          triggerMatch(user?.userId);
+          triggerMatch(user?.userId, swipedPhoto);
         }, 520);
       } else {
-        triggerMatch(user?.userId);
+        triggerMatch(user?.userId, swipedPhoto);
       }
     }
   }, 280);
@@ -1192,7 +1200,7 @@ const BACKDROP_CLASSES = [
   'match-backdrop--legendary'
 ];
 
-function openMatchScreen(matchType = 'classic') {
+function openMatchScreen(matchType = 'classic', matchedPhoto = '') {
   hideCurrentToast(false);
 
   // Тема экрана мэтча и полноэкранного фона
@@ -1202,7 +1210,15 @@ function openMatchScreen(matchType = 'classic') {
   matchBackdrop.classList.remove(...BACKDROP_CLASSES);
   matchBackdrop.classList.add(`match-backdrop--${matchType}`, 'match-backdrop--visible');
 
-  matchMyAvatar.src = CONFIG.MATCH_MY_AVATAR;
+  const myAvatarSrc = matchedPhoto || CONFIG.MATCH_MY_AVATAR;
+  delete matchMyAvatar.dataset.fallbackUsed;
+  matchMyAvatar.onerror = () => {
+    if (!matchMyAvatar.dataset.fallbackUsed) {
+      matchMyAvatar.dataset.fallbackUsed = '1';
+      matchMyAvatar.src = CONFIG.MATCH_MY_AVATAR;
+    }
+  };
+  matchMyAvatar.src = myAvatarSrc;
   matchUserAvatarWrap.classList.remove('avatar--fallback');
 
   const user = getTelegramUser();
@@ -1255,6 +1271,21 @@ btnContinueSwipe.addEventListener('click', () => {
 btnMatchBait.addEventListener('click', () => {
   openFormScreen({ allowBack: true });
 });
+
+const brandCreditLink = document.getElementById('brand-credit-link');
+if (brandCreditLink) {
+  brandCreditLink.addEventListener('click', (e) => {
+    haptic('light');
+    if (tg?.openLink && tg.platform && tg.platform !== 'unknown') {
+      e.preventDefault();
+      try {
+        tg.openLink(brandCreditLink.href);
+      } catch (_) {
+        window.open(brandCreditLink.href, '_blank', 'noopener,noreferrer');
+      }
+    }
+  });
+}
 
 // ================= КОНФЕТТИ ПОД КАЖДЫЙ ТИП МЭТЧА =================
 const confettiCanvas = document.getElementById('confetti-canvas');
