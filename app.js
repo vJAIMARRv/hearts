@@ -71,11 +71,32 @@ const CONFIG = {
     'Моя любовь бесплатна. Пока.',
     'Приложение не даёт мне покинуть твою анкету.'
   ],
-  // Геймификация
-  CRIT_CHANCE: 0.12, // 12% шанс критического свайпа
-  CRIT_BONUS: 5, // +5 лайков вместо +1
-  MATCH_CHANCE: 0.35, // рандомный мэтч на 2–4 свайпе, первый после мэтча всегда без мэтча
-  LEGENDARY_CHANCE: 0.02, // 2% ТОЛЬКО от выпавших мэтчей
+  // Геймификация: Critical Swipe (независимый RNG с Soft/Hard Pity)
+  CRIT_CHANCE: 0.12, // базовый шанс критического свайпа (12%)
+  CRIT_BONUS: 5, // +5 ♥ вместо +1 ♥
+  CRIT_SOFT_PITY_START: 10, // после 10 свайпов без крита → 18%
+  CRIT_SOFT_PITY_CHANCE: 0.18,
+  CRIT_MID_PITY_START: 15, // после 15 свайпов без крита → 25%
+  CRIT_MID_PITY_CHANCE: 0.25,
+  CRIT_HARD_PITY: 20, // после 20 свайпов без крита → гарантированный крит
+  // Геймификация: Match RNG (Soft Pity + Hard Pity)
+  MATCH_CHANCES: [
+    0.00, // 1-й свайп — защита от мэтчей подряд
+    0.08, // 2-й свайп
+    0.12, // 3-й свайп
+    0.16, // 4-й свайп
+    0.20, // 5-й свайп
+    0.25, // 6-й свайп
+    0.35, // 7-й свайп
+    0.50, // 8-й свайп
+    0.70, // 9-й свайп
+    1.00  // 10-й свайп — гарантированный мэтч
+  ],
+  // Геймификация: распределение типов мэтчей (в сумме 100%)
+  LEGENDARY_CHANCE: 0.02, // 2% SSR
+  ROMANTIC_CHANCE: 0.20, // 20% Romantic
+  COSMIC_CHANCE: 0.13, // 13% Cosmic
+  CLASSIC_CHANCE: 0.65, // 65% Classic
   DEBUG_MATCH_TYPE: null, // 'classic' | 'romantic' | 'cosmic' | 'legendary' | null
   MATCH_REMINDER_CHANCE: 0.28, // шанс мягкого байта на экране мэтча, если анкета пропущена
   REVISIT_TOAST_MS: 4200,
@@ -923,6 +944,7 @@ const btnRight = document.getElementById('btn-right');
 
 let isAnimating = false;
 let swipesSinceMatch = 0;
+let swipesSinceCrit = 0;
 let cardUid = 0;
 let deckInitialized = false;
 
@@ -1067,6 +1089,41 @@ function attachDragEvents(card) {
   card.addEventListener('pointercancel', endDrag);
 }
 
+function getCurrentCritChance() {
+  if (swipesSinceCrit >= CONFIG.CRIT_HARD_PITY) {
+    return 1;
+  }
+  if (swipesSinceCrit >= CONFIG.CRIT_MID_PITY_START) {
+    return CONFIG.CRIT_MID_PITY_CHANCE;
+  }
+  if (swipesSinceCrit >= CONFIG.CRIT_SOFT_PITY_START) {
+    return CONFIG.CRIT_SOFT_PITY_CHANCE;
+  }
+  return CONFIG.CRIT_CHANCE;
+}
+
+function rollCriticalSwipe() {
+  const chance = getCurrentCritChance();
+  const isCrit = chance >= 1 || Math.random() < chance;
+  if (isCrit) {
+    swipesSinceCrit = 0;
+  } else {
+    swipesSinceCrit += 1;
+  }
+  return isCrit;
+}
+
+function rollMatchChance() {
+  swipesSinceMatch += 1;
+  const idx = Math.min(swipesSinceMatch - 1, CONFIG.MATCH_CHANCES.length - 1);
+  const chance = CONFIG.MATCH_CHANCES[idx] ?? 1;
+  const isMatch = chance >= 1 || Math.random() < chance;
+  if (isMatch) {
+    swipesSinceMatch = 0;
+  }
+  return isMatch;
+}
+
 function rollMatchType() {
   const debugType = CONFIG.DEBUG_MATCH_TYPE;
   if (
@@ -1078,14 +1135,21 @@ function rollMatchType() {
     return debugType;
   }
 
-  // Legendary проверяется ТОЛЬКО когда мэтч действительно выпал (2% от мэтчей)
+  // Сначала проверяем Legendary (2% от выпавших мэтчей)
   if (Math.random() < CONFIG.LEGENDARY_CHANCE) {
     return 'legendary';
   }
 
-  const r = Math.random();
-  if (r < 0.4) return 'classic';
-  if (r < 0.7) return 'romantic';
+  // Остальное распределяем пропорционально между Classic (65%), Romantic (20%) и Cosmic (13%)
+  const normalTotal =
+    CONFIG.CLASSIC_CHANCE + CONFIG.ROMANTIC_CHANCE + CONFIG.COSMIC_CHANCE;
+  if (normalTotal <= 0) {
+    return 'classic';
+  }
+
+  const r = Math.random() * normalTotal;
+  if (r < CONFIG.CLASSIC_CHANCE) return 'classic';
+  if (r < CONFIG.CLASSIC_CHANCE + CONFIG.ROMANTIC_CHANCE) return 'romantic';
   return 'cosmic';
 }
 
@@ -1115,7 +1179,7 @@ function completeSwipe(direction) {
     CONFIG.MATCH_MY_AVATAR;
 
   const user = getTelegramUser();
-  const isCrit = Math.random() < CONFIG.CRIT_CHANCE;
+  const isCrit = rollCriticalSwipe();
   const likesDelta = isCrit ? CONFIG.CRIT_BONUS : 1;
 
   stats.likes += likesDelta;
@@ -1146,17 +1210,10 @@ function completeSwipe(direction) {
       isAnimating = false;
     }
 
-    // Если уже запланировано открытие мэтча после крита — не дублируем
+    // Если уже запланировано открытие мэтча после крита — не дублируем и не роллим повторно
     if (pendingMatchTimer || activeScreen !== 'swipe') return;
 
-    swipesSinceMatch++;
-    const isMatch =
-      swipesSinceMatch >= 2 &&
-      (Math.random() < CONFIG.MATCH_CHANCE || swipesSinceMatch >= 4);
-
-    if (isMatch) {
-      swipesSinceMatch = 0;
-
+    if (rollMatchChance()) {
       if (isCrit) {
         // Откладываем мэтч, чтобы пользователь успел увидеть эффект CRITICAL!
         pendingMatchTimer = setTimeout(() => {
