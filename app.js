@@ -130,7 +130,47 @@ const CONFIG = {
     // Скрытая (только если анкета не заполнена)
     { id: 'incognito_200', type: 'likes_no_profile', threshold: 200, text: '200 ♥ и всё ещё инкогнито? Смело' },
     // За переход по ссылке PRIDE СКВАД (открывает фон «Жемчужный Прайд»)
-    { id: 'pride_larper', type: 'pride_click', threshold: 1, text: 'Стал Ларпером Прайд Сквада' }
+    { id: 'pride_larper', type: 'pride_click', threshold: 1, text: 'Стал Ларпером Прайд Сквада' },
+    // Коллекционные карточки-пасхалки (EGGS)
+    { id: 'egg_matilda', type: 'egg', eggId: 'matilda', threshold: 1, text: 'Поймать Матильду Клещ' },
+    { id: 'egg_timoxaboom', type: 'egg', eggId: 'timoxaboom', threshold: 1, text: 'Поймать Тимоху BOOM' }
+  ],
+  // Коллекционные карточки-пасхалки (EGGS): редкость сопоставима с Legendary Match (Soft/Hard Pity)
+  SPECIAL_CARD_COOLDOWN: 35, // минимум 35 карточек между пасхалками
+  SPECIAL_CARD_CHANCE: 0.0035, // базовый шанс 0.35% (как Legendary ~0.345% на свайп)
+  SPECIAL_CARD_SOFT_PITY_1: 150, // после 150 карточек без пасхалки → 0.8%
+  SPECIAL_CARD_SOFT_PITY_1_CHANCE: 0.008,
+  SPECIAL_CARD_SOFT_PITY_2: 220, // после 220 карточек без пасхалки → 1.8%
+  SPECIAL_CARD_SOFT_PITY_2_CHANCE: 0.018,
+  SPECIAL_CARD_HARD_PITY: 300, // на 300-й карточке — гарантированная пасхалка
+  DEBUG_SPECIAL_CARD_ID: null, // 'matilda' | 'timoxaboom' | null (для быстрого теста)
+  SPECIAL_CARDS: [
+    {
+      id: 'matilda',
+      photo: './EGGS/Egg-matilda.jpg',
+      name: 'Матильда Клещ',
+      age: '∞',
+      phrase: 'Ты уже трогал мою розовую мохнатку?)',
+      badge: 'SECRET',
+      accentClass: 'swipe-card--egg-matilda',
+      matchTitle: 'SECRET MATCH',
+      matchSubtitle: 'Ты поймал Матильду Клещ',
+      matchTheme: 'egg-matilda',
+      confetti: ['#FF70A6', '#FF99C8', '#FFD6E8', '#1A1624', '#FFFFFF']
+    },
+    {
+      id: 'timoxaboom',
+      photo: './EGGS/Egg-TimoxaBoom.jpg',
+      name: 'Тимоха BOOM',
+      age: '37',
+      phrase: 'Тот кто охраняет твою стенку ЙОУ',
+      badge: 'BOOM',
+      accentClass: 'swipe-card--egg-boom',
+      matchTitle: 'BOOM MATCH',
+      matchSubtitle: 'Твоя стенка под надёжной охраной ЙОУ',
+      matchTheme: 'egg-boom',
+      confetti: ['#FF5A1F', '#FF9B26', '#FFD166', '#1A1412', '#FFFFFF']
+    }
   ],
   HEART_SKINS: [
     { id: 'classic', name: 'Классика', unlockType: 'free', unlockThreshold: 0, unlockLabel: '' },
@@ -294,6 +334,11 @@ const initialPhotos = readCachedPhotos() || CONFIG.FALLBACK_PHOTOS;
 const photoBag = createShuffleBag(initialPhotos);
 const nameBag = createShuffleBag(CONFIG.NAMES);
 const phraseBag = createShuffleBag(CONFIG.PHRASES);
+const specialCardBag = createShuffleBag(CONFIG.SPECIAL_CARDS.map((card) => card.id));
+
+function getSpecialCardById(id) {
+  return CONFIG.SPECIAL_CARDS.find((card) => card.id === id) || null;
+}
 
 function preloadUpcomingPhotos(count = 3) {
   photoBag.peek(count).forEach(preloadImage);
@@ -301,6 +346,7 @@ function preloadUpcomingPhotos(count = 3) {
 
 async function syncPhotosFromGitHub() {
   preloadImage(CONFIG.MATCH_MY_AVATAR);
+  CONFIG.SPECIAL_CARDS.forEach((card) => preloadImage(card.photo));
   preloadUpcomingPhotos(3);
 
   if (readCachedPhotos()) return;
@@ -552,6 +598,8 @@ function isAchievementMet(ach) {
       return !isProfileCompleted && (Number(stats.likes) || 0) >= ach.threshold;
     case 'pride_click':
       return (Number(stats.prideClicks) || 0) >= ach.threshold;
+    case 'egg':
+      return skinState.caughtEggs.includes(ach.eggId);
     default:
       return false;
   }
@@ -594,7 +642,8 @@ let skinState = {
   activeHeartSkin: 'classic',
   activeBgSkin: 'classic',
   unlockedHearts: ['classic'],
-  unlockedBgs: ['classic']
+  unlockedBgs: ['classic'],
+  caughtEggs: []
 };
 let skinsSyncTimer = null;
 let hasLocalSkinsSnapshot = false;
@@ -635,6 +684,8 @@ function isSkinUnlockedByStats(skin) {
       return (Number(stats[skin.unlockType]) || 0) >= Number(skin.unlockThreshold || 0);
     case 'pride_click':
       return (Number(stats.prideClicks) || 0) >= Number(skin.unlockThreshold || 0);
+    case 'egg':
+      return skinState.caughtEggs.includes(skin.unlockEggId);
     default:
       return false;
   }
@@ -713,6 +764,14 @@ function mergeSkinPayload(parsed, { preferRemoteActive = false } = {}) {
     });
   }
   skinState.unlockedBgs = Array.from(bgsSet);
+
+  const eggsSet = new Set(skinState.caughtEggs);
+  if (Array.isArray(parsed.caughtEggs)) {
+    parsed.caughtEggs.forEach((id) => {
+      if (typeof id === 'string' && id) eggsSet.add(id);
+    });
+  }
+  skinState.caughtEggs = Array.from(eggsSet);
 
   if (
     typeof parsed.activeHeartSkin === 'string' &&
@@ -942,13 +1001,15 @@ function getLockedAchievementGoal(ach) {
       return 'Секретная ачивка — ???';
     case 'pride_click':
       return 'Перейти по ссылке PRIDE СКВАД';
+    case 'egg':
+      return 'Секретная карточка — ???';
     default:
       return 'Скрытая ачивка';
   }
 }
 
 function getAchievementProgress(ach) {
-  if (ach.type === 'likes_no_profile') return null;
+  if (ach.type === 'likes_no_profile' || ach.type === 'egg') return null;
   const statKey = ach.type === 'pride_click' ? 'prideClicks' : ach.type;
   const rawCurrent = Number(stats[statKey]) || 0;
   const current = Math.min(rawCurrent, ach.threshold);
@@ -977,7 +1038,7 @@ function renderInventoryAchievements() {
 
   CONFIG.ACHIEVEMENTS.forEach((ach) => {
     const isUnlocked = unlockedAchievements.has(ach.id);
-    const isSecret = ach.type === 'likes_no_profile';
+    const isSecret = ach.type === 'likes_no_profile' || ach.type === 'egg';
 
     const item = document.createElement('div');
     item.className = `ach-item ${isUnlocked ? 'ach-item--unlocked' : 'ach-item--locked'}`;
@@ -1529,6 +1590,7 @@ const btnRight = document.getElementById('btn-right');
 let isAnimating = false;
 let swipesSinceMatch = 0;
 let swipesSinceCrit = 0;
+let cardsSinceSpecial = 0;
 let cardUid = 0;
 let deckInitialized = false;
 
@@ -1550,25 +1612,84 @@ function initInfiniteDeck() {
 
   // Держим в DOM 3 карточки: верхнюю (последний ребёнок) + 2 под ней
   for (let i = 0; i < 3; i++) {
-    cardDeck.prepend(createCardElement());
+    cardDeck.prepend(createCardElement({ allowSpecial: i > 0 || Boolean(CONFIG.DEBUG_SPECIAL_CARD_ID) }));
   }
 
   updateDeckState();
   preloadUpcomingPhotos(3);
 }
 
-function createCardElement() {
-  const photo = photoBag.next();
-  const name = nameBag.next();
-  const phrase = phraseBag.next();
+function getCurrentSpecialCardChance() {
+  if (cardsSinceSpecial >= CONFIG.SPECIAL_CARD_HARD_PITY) {
+    return 1;
+  }
+  if (cardsSinceSpecial >= CONFIG.SPECIAL_CARD_SOFT_PITY_2) {
+    return CONFIG.SPECIAL_CARD_SOFT_PITY_2_CHANCE;
+  }
+  if (cardsSinceSpecial >= CONFIG.SPECIAL_CARD_SOFT_PITY_1) {
+    return CONFIG.SPECIAL_CARD_SOFT_PITY_1_CHANCE;
+  }
+  if (cardsSinceSpecial >= CONFIG.SPECIAL_CARD_COOLDOWN) {
+    return CONFIG.SPECIAL_CARD_CHANCE;
+  }
+  return 0;
+}
+
+function pickSpecialCard(allowSpecial) {
+  if (CONFIG.SPECIAL_CARDS.length === 0) return null;
+
+  if (CONFIG.DEBUG_SPECIAL_CARD_ID) {
+    return getSpecialCardById(CONFIG.DEBUG_SPECIAL_CARD_ID);
+  }
+
+  if (!allowSpecial) return null;
+
+  const chance = getCurrentSpecialCardChance();
+  if (chance >= 1 || (chance > 0 && Math.random() < chance)) {
+    cardsSinceSpecial = 0;
+
+    // Сначала гарантированно выдаём непойманные коллекционные карточки (исключая уже лежащие в колоде)
+    const inDeckIds = new Set(
+      Array.from(cardDeck.children)
+        .map((el) => el.dataset.specialId)
+        .filter(Boolean)
+    );
+    const uncaught = CONFIG.SPECIAL_CARDS.filter(
+      (card) => !skinState.caughtEggs.includes(card.id) && !inDeckIds.has(card.id)
+    );
+    if (uncaught.length > 0) {
+      return uncaught[Math.floor(Math.random() * uncaught.length)];
+    }
+
+    // Когда вся коллекция уже собрана — крутим их случайно через Shuffle Bag без повторов подряд
+    return getSpecialCardById(specialCardBag.next());
+  }
+
+  cardsSinceSpecial += 1;
+  return null;
+}
+
+function createCardElement({ allowSpecial = true } = {}) {
+  const special = pickSpecialCard(allowSpecial);
+  const photo = special ? special.photo : photoBag.next();
+  const name = special ? special.name : nameBag.next();
+  const age = special ? special.age : String(CONFIG.AGE);
+  const phrase = special ? special.phrase : phraseBag.next();
   const uid = ++cardUid;
 
   preloadUpcomingPhotos(3);
 
   const card = document.createElement('div');
-  card.className = 'swipe-card';
+  card.className = special ? `swipe-card ${special.accentClass}` : 'swipe-card';
+  if (special) {
+    card.dataset.specialId = special.id;
+  }
+  const eggBadgeHtml = special
+    ? `<span class="card-egg-badge">${special.badge}</span>`
+    : '';
   card.innerHTML = `
     <img alt="" draggable="false" />
+    ${eggBadgeHtml}
     <div class="card-gradient"></div>
     <div class="card-profile">
       <div class="card-name-row">
@@ -1602,7 +1723,7 @@ function createCardElement() {
   };
 
   card.querySelector('.card-name').textContent = name;
-  card.querySelector('.card-age').textContent = String(CONFIG.AGE);
+  card.querySelector('.card-age').textContent = age;
   card.querySelector('.card-phrase').textContent = phrase;
 
   attachDragEvents(card);
@@ -1737,19 +1858,19 @@ function rollMatchType() {
   return 'cosmic';
 }
 
-function triggerMatch(userId, matchedPhoto) {
+function triggerMatch(userId, matchedPhoto, specialCard = null) {
   if (activeScreen !== 'swipe') return;
 
-  const matchType = rollMatchType();
+  const matchType = specialCard ? specialCard.matchTheme : rollMatchType();
   stats.matches += 1;
-  if (matchType === 'legendary') {
+  if (!specialCard && matchType === 'legendary') {
     stats.ssr += 1;
   }
 
   saveStats(userId);
   checkAchievements(userId);
   syncSkinUnlocks(userId, { silent: false });
-  openMatchScreen(matchType, matchedPhoto);
+  openMatchScreen(matchType, matchedPhoto, specialCard);
 }
 
 function completeSwipe(direction) {
@@ -1762,6 +1883,9 @@ function completeSwipe(direction) {
     topCard.dataset.photo ||
     topCard.querySelector('img')?.getAttribute('src') ||
     CONFIG.MATCH_MY_AVATAR;
+  const specialCard = topCard.dataset.specialId
+    ? getSpecialCardById(topCard.dataset.specialId)
+    : null;
 
   const user = getTelegramUser();
   const isCrit = rollCriticalSwipe();
@@ -1772,6 +1896,11 @@ function completeSwipe(direction) {
     stats.crits += 1;
   }
   saveStats(user?.userId);
+
+  if (specialCard && !skinState.caughtEggs.includes(specialCard.id)) {
+    skinState.caughtEggs.push(specialCard.id);
+    saveSkins(user?.userId);
+  }
 
   if (isCrit) {
     haptic('heavy');
@@ -1802,15 +1931,20 @@ function completeSwipe(direction) {
     // Если уже запланировано открытие мэтча после крита — не дублируем и не роллим повторно
     if (pendingMatchTimer || activeScreen !== 'swipe') return;
 
-    if (rollMatchChance()) {
+    const shouldTriggerSpecialMatch = Boolean(specialCard);
+    if (shouldTriggerSpecialMatch) {
+      swipesSinceMatch = 0;
+    }
+
+    if (shouldTriggerSpecialMatch || rollMatchChance()) {
       if (isCrit) {
         // Откладываем мэтч, чтобы пользователь успел увидеть эффект CRITICAL!
         pendingMatchTimer = setTimeout(() => {
           pendingMatchTimer = null;
-          triggerMatch(user?.userId, swipedPhoto);
+          triggerMatch(user?.userId, swipedPhoto, specialCard);
         }, 520);
       } else {
-        triggerMatch(user?.userId, swipedPhoto);
+        triggerMatch(user?.userId, swipedPhoto, specialCard);
       }
     }
   }, 280);
@@ -1839,15 +1973,24 @@ const btnContinueSwipe = document.getElementById('btn-continue-swipe');
 const btnMatchEquipLeopard = document.getElementById('btn-match-equip-leopard');
 const btnMatchBait = document.getElementById('btn-match-bait');
 
-const MATCH_CLASSES = ['match--classic', 'match--romantic', 'match--cosmic', 'match--legendary'];
+const MATCH_CLASSES = [
+  'match--classic',
+  'match--romantic',
+  'match--cosmic',
+  'match--legendary',
+  'match--egg-matilda',
+  'match--egg-boom'
+];
 const BACKDROP_CLASSES = [
   'match-backdrop--classic',
   'match-backdrop--romantic',
   'match-backdrop--cosmic',
-  'match-backdrop--legendary'
+  'match-backdrop--legendary',
+  'match-backdrop--egg-matilda',
+  'match-backdrop--egg-boom'
 ];
 
-function openMatchScreen(matchType = 'classic', matchedPhoto = '') {
+function openMatchScreen(matchType = 'classic', matchedPhoto = '', specialCard = null) {
   hideCurrentToast(false);
 
   // Тема экрана мэтча и полноэкранного фона
@@ -1885,15 +2028,23 @@ function openMatchScreen(matchType = 'classic', matchedPhoto = '') {
   const likesWord = pluralize(stats.likes, ['лайк', 'лайка', 'лайков']);
   matchCounterBadge.textContent = `Мэтч #${stats.matches} • ${stats.likes} ${likesWord}`;
 
-  const isLegendary = matchType === 'legendary';
-  matchSsrBadge.hidden = !isLegendary;
-  matchTitleEl.textContent = isLegendary ? 'LEGENDARY MATCH' : "It's a Match!";
-
-  if (isLegendary) {
-    matchSubtitle.textContent = CONFIG.LEGENDARY_SUBTITLE;
+  const isLegendary = !specialCard && matchType === 'legendary';
+  if (specialCard) {
+    matchSsrBadge.textContent = specialCard.badge || 'SECRET';
+    matchSsrBadge.hidden = false;
+    matchTitleEl.textContent = specialCard.matchTitle || 'SECRET MATCH';
+    matchSubtitle.textContent = specialCard.matchSubtitle || CONFIG.MATCH_SUBTITLES[0];
   } else {
-    const subIndex = (stats.matches - 1) % CONFIG.MATCH_SUBTITLES.length;
-    matchSubtitle.textContent = CONFIG.MATCH_SUBTITLES[subIndex];
+    matchSsrBadge.textContent = 'SSR';
+    matchSsrBadge.hidden = !isLegendary;
+    matchTitleEl.textContent = isLegendary ? 'LEGENDARY MATCH' : "It's a Match!";
+
+    if (isLegendary) {
+      matchSubtitle.textContent = CONFIG.LEGENDARY_SUBTITLE;
+    } else {
+      const subIndex = (stats.matches - 1) % CONFIG.MATCH_SUBTITLES.length;
+      matchSubtitle.textContent = CONFIG.MATCH_SUBTITLES[subIndex];
+    }
   }
 
   // Мгновенная награда на LEGENDARY MATCH: надеть леопардовые сердца (если ещё не надеты)
@@ -1910,13 +2061,13 @@ function openMatchScreen(matchType = 'classic', matchedPhoto = '') {
   btnMatchBait.hidden = !shouldShowBait;
 
   showScreen('match');
-  if (isLegendary) {
+  if (isLegendary || specialCard) {
     haptic('heavy');
     setTimeout(() => hapticSuccess(), 120);
   } else {
     hapticSuccess();
   }
-  launchConfetti(matchType);
+  launchConfetti(matchType, specialCard?.confetti || null);
 }
 
 btnContinueSwipe.addEventListener('click', () => {
@@ -1976,7 +2127,7 @@ function stopConfetti() {
   }
 }
 
-function launchConfetti(matchType = 'classic') {
+function launchConfetti(matchType = 'classic', customColors = null) {
   stopConfetti();
   if (prefersReducedMotion) return;
 
@@ -1993,9 +2144,12 @@ function launchConfetti(matchType = 'classic') {
     legendary: ['#FF9DB8', '#9FD3FF', '#D6B8FF', '#F5D78E', '#FFEAB0', '#FFFFFF']
   };
 
-  const colors = palettes[matchType] || palettes.classic;
-  const count = matchType === 'legendary' ? 105 : 65;
-  const decay = matchType === 'legendary' ? 0.011 : 0.014;
+  const colors = Array.isArray(customColors) && customColors.length > 0
+    ? customColors
+    : (palettes[matchType] || palettes.classic);
+  const isSpecialConfetti = matchType === 'legendary' || Boolean(customColors);
+  const count = isSpecialConfetti ? 105 : 65;
+  const decay = isSpecialConfetti ? 0.011 : 0.014;
 
   const pieces = Array.from({ length: count }, () => ({
     x: window.innerWidth / 2 + (Math.random() - 0.5) * 90,

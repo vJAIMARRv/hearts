@@ -11,8 +11,9 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style.css?v=11" />
+  <link rel="stylesheet" href="style.css?v=17" />
   <link rel="preload" as="image" href="./assets/leopard.jpg" />
+  <link rel="preload" as="image" href="./assets/matilda-puff.png" />
 </head>
 <body data-heart-skin="classic" data-bg-skin="classic">
   <!-- Общие SVG-текстуры и градиенты для скинов сердец (скрыты без display:none для iOS/WKWebView) -->
@@ -229,6 +230,15 @@
         <span class="fx-star fx-s8"></span>
       </div>
 
+      <div class="match-fx match-fx--music" aria-hidden="true">
+        <span class="fx-note fx-h1">♪</span>
+        <span class="fx-note fx-h2">♫</span>
+        <span class="fx-note fx-h3">♬</span>
+        <span class="fx-note fx-h4">♪</span>
+        <span class="fx-note fx-h5">♫</span>
+        <span class="fx-note fx-h6">♪</span>
+      </div>
+
       <div class="match-wrap">
         <div class="match-stage">
           <div class="match-badges">
@@ -239,6 +249,10 @@
           <div class="radar">
             <div class="radar-ring radar-ring--outer"></div>
             <div class="radar-ring radar-ring--inner"></div>
+
+            <!-- Пушистый розовый помпон в стиле «Лоракса» для Матильды Клещ -->
+            <img class="matilda-puff matilda-puff--outer" src="./assets/matilda-puff.png" alt="" aria-hidden="true" />
+            <img class="matilda-puff matilda-puff--inner" src="./assets/matilda-puff.png" alt="" aria-hidden="true" />
 
             <!-- Слева: фото пользователя (или силуэт), справа: твоё фото -->
             <div class="match-avatars">
@@ -344,6 +358,6 @@
     </footer>
   </main>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
