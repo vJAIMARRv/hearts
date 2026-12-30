@@ -11,10 +11,10 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style.css?v=9" />
+  <link rel="stylesheet" href="style.css?v=11" />
   <link rel="preload" as="image" href="./assets/leopard.jpg" />
 </head>
-<body data-heart-skin="classic">
+<body data-heart-skin="classic" data-bg-skin="classic">
   <!-- Общие SVG-текстуры и градиенты для скинов сердец (скрыты без display:none для iOS/WKWebView) -->
   <svg class="svg-defs" aria-hidden="true" focusable="false">
     <defs>
@@ -66,6 +66,8 @@
   <div class="ambient-bg" aria-hidden="true">
     <div class="blob blob-1"></div>
     <div class="blob blob-2"></div>
+    <div class="blob blob-3"></div>
+    <div class="pride-aura"></div>
   </div>
 
   <!-- Полноэкранный фон-оттенок для разных типов мэтчей -->
@@ -322,21 +324,7 @@
       </div>
 
       <div id="panel-bg" class="sheet-panel" role="tabpanel" aria-labelledby="tab-bg" hidden>
-        <div class="skins-grid skins-grid--bg">
-          <div class="skin-item skin-item--active">
-            <span class="skin-circle skin-circle--bg-classic" aria-hidden="true"></span>
-            <span class="skin-name">Классика</span>
-          </div>
-          <div class="skin-item skin-item--locked skin-item--soon" aria-disabled="true">
-            <span class="skin-circle skin-circle--bg-soon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" class="skin-lock-icon">
-                <path fill="currentColor" d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zm-6 0V7a2 2 0 0 1 4 0v3h-4z"/>
-              </svg>
-            </span>
-            <span class="skin-name">Скоро</span>
-            <span class="skin-hint">Скоро за уникальные мэтчи</span>
-          </div>
-        </div>
+        <div id="bg-skins-grid" class="skins-grid skins-grid--bg"></div>
       </div>
 
       <div id="panel-achievements" class="sheet-panel" role="tabpanel" aria-labelledby="tab-achievements" hidden>
@@ -356,6 +344,6 @@
     </footer>
   </main>
 
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 </body>
 </html>

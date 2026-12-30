@@ -128,13 +128,20 @@ const CONFIG = {
     { id: 'crits_10', type: 'crits', threshold: 10, text: '10 критов — Снайпер сердец' },
     { id: 'crits_25', type: 'crits', threshold: 25, text: '25 критов — ты вообще законно свайпаешь?' },
     // Скрытая (только если анкета не заполнена)
-    { id: 'incognito_200', type: 'likes_no_profile', threshold: 200, text: '200 ♥ и всё ещё инкогнито? Смело' }
+    { id: 'incognito_200', type: 'likes_no_profile', threshold: 200, text: '200 ♥ и всё ещё инкогнито? Смело' },
+    // За переход по ссылке PRIDE СКВАД (открывает фон «Жемчужный Прайд»)
+    { id: 'pride_larper', type: 'pride_click', threshold: 1, text: 'Стал Ларпером Прайд Сквада' }
   ],
   HEART_SKINS: [
     { id: 'classic', name: 'Классика', unlockType: 'free', unlockThreshold: 0, unlockLabel: '' },
     { id: 'leopard', name: 'Леопард', unlockType: 'ssr', unlockThreshold: 1, unlockLabel: 'За Legendary Match' },
     { id: 'cosmic', name: 'Космос', unlockType: 'likes', unlockThreshold: 250, unlockLabel: 'За 250 ♥' },
     { id: 'mono', name: 'Моно', unlockType: 'likes', unlockThreshold: 500, unlockLabel: 'За 500 ♥' }
+  ],
+  BG_SKINS: [
+    { id: 'classic', name: 'Классика', unlockType: 'free', unlockThreshold: 0, unlockLabel: '' },
+    { id: 'night_stream', name: 'Ночной эфир', unlockType: 'matches', unlockThreshold: 25, unlockLabel: 'За 25 мэтчей' },
+    { id: 'pearl_pride', name: 'Жемчужный Прайд', unlockType: 'pride_click', unlockThreshold: 1, unlockLabel: 'Клик по PRIDE СКВАД' }
   ],
   PHOTO_MAX_SIDE: 1080,
   PHOTO_QUALITY: 0.78,
@@ -390,8 +397,8 @@ function markProfileSkipped(userId) {
   } catch (_) {}
 }
 
-// Счётчики (включая скрытые ssr и crits)
-let stats = { likes: 0, matches: 0, ssr: 0, crits: 0 };
+// Счётчики (включая скрытые ssr, crits и prideClicks)
+let stats = { likes: 0, matches: 0, ssr: 0, crits: 0, prideClicks: 0 };
 let statsSyncTimer = null;
 
 const statsPillEl = document.getElementById('stats-pill');
@@ -423,6 +430,7 @@ function loadStats(userId) {
         stats.matches = Number(parsed.matches) || 0;
         stats.ssr = Number(parsed.ssr) || 0;
         stats.crits = Number(parsed.crits) || 0;
+        stats.prideClicks = Number(parsed.prideClicks) || 0;
       }
     } catch (_) {}
   }
@@ -437,6 +445,7 @@ function loadStats(userId) {
         stats.matches = Math.max(stats.matches, Number(cloud.matches) || 0);
         stats.ssr = Math.max(stats.ssr, Number(cloud.ssr) || 0);
         stats.crits = Math.max(stats.crits, Number(cloud.crits) || 0);
+        stats.prideClicks = Math.max(stats.prideClicks, Number(cloud.prideClicks) || 0);
         if (userId) {
           localStorage.setItem(getLocalKey('stats', userId), JSON.stringify(stats));
         }
@@ -541,6 +550,8 @@ function isAchievementMet(ach) {
       return (Number(stats[ach.type]) || 0) >= ach.threshold;
     case 'likes_no_profile':
       return !isProfileCompleted && (Number(stats.likes) || 0) >= ach.threshold;
+    case 'pride_click':
+      return (Number(stats.prideClicks) || 0) >= ach.threshold;
     default:
       return false;
   }
@@ -593,6 +604,7 @@ const inventoryBackdrop = document.getElementById('inventory-backdrop');
 const inventorySheet = document.getElementById('inventory-sheet');
 const btnCloseInventory = document.getElementById('btn-close-inventory');
 const heartSkinsGrid = document.getElementById('heart-skins-grid');
+const bgSkinsGrid = document.getElementById('bg-skins-grid');
 const sheetTabs = Array.from(document.querySelectorAll('.sheet-tab'));
 const panelHearts = document.getElementById('panel-hearts');
 const panelBg = document.getElementById('panel-bg');
@@ -608,6 +620,10 @@ function isValidHeartSkinId(id) {
   return CONFIG.HEART_SKINS.some((skin) => skin.id === id);
 }
 
+function isValidBgSkinId(id) {
+  return CONFIG.BG_SKINS.some((skin) => skin.id === id);
+}
+
 function isSkinUnlockedByStats(skin) {
   switch (skin.unlockType) {
     case 'free':
@@ -617,6 +633,8 @@ function isSkinUnlockedByStats(skin) {
     case 'ssr':
     case 'crits':
       return (Number(stats[skin.unlockType]) || 0) >= Number(skin.unlockThreshold || 0);
+    case 'pride_click':
+      return (Number(stats.prideClicks) || 0) >= Number(skin.unlockThreshold || 0);
     default:
       return false;
   }
@@ -632,8 +650,34 @@ function applyHeartSkin() {
   document.body.dataset.heartSkin = validActive;
 }
 
+function applyBgSkin() {
+  const validActive =
+    isValidBgSkinId(skinState.activeBgSkin) &&
+    skinState.unlockedBgs.includes(skinState.activeBgSkin)
+      ? skinState.activeBgSkin
+      : 'classic';
+  skinState.activeBgSkin = validActive;
+  document.body.dataset.bgSkin = validActive;
+
+  try {
+    if (tg) {
+      if (validActive === 'night_stream') {
+        tg.setHeaderColor('#181524');
+        tg.setBackgroundColor('#251E3A');
+      } else if (validActive === 'pearl_pride') {
+        tg.setHeaderColor('#FFF0F5');
+        tg.setBackgroundColor('#FAF9FF');
+      } else {
+        tg.setHeaderColor('#D9EEFF');
+        tg.setBackgroundColor('#F2F9FF');
+      }
+    }
+  } catch (_) {}
+}
+
 function saveSkins(userId) {
   applyHeartSkin();
+  applyBgSkin();
   if (!userId) return;
 
   const serialized = JSON.stringify(skinState);
@@ -681,6 +725,7 @@ function mergeSkinPayload(parsed, { preferRemoteActive = false } = {}) {
 
   if (
     typeof parsed.activeBgSkin === 'string' &&
+    isValidBgSkinId(parsed.activeBgSkin) &&
     skinState.unlockedBgs.includes(parsed.activeBgSkin) &&
     (preferRemoteActive || skinState.activeBgSkin === 'classic')
   ) {
@@ -689,14 +734,16 @@ function mergeSkinPayload(parsed, { preferRemoteActive = false } = {}) {
 }
 
 function syncSkinUnlocks(userId, { silent = false } = {}) {
-  const unlockedSet = new Set(skinState.unlockedHearts);
-  unlockedSet.add('classic');
+  const unlockedHeartsSet = new Set(skinState.unlockedHearts);
+  unlockedHeartsSet.add('classic');
+  const unlockedBgsSet = new Set(skinState.unlockedBgs);
+  unlockedBgsSet.add('classic');
   let changed = false;
 
   CONFIG.HEART_SKINS.forEach((skin) => {
-    if (unlockedSet.has(skin.id)) return;
+    if (unlockedHeartsSet.has(skin.id)) return;
     if (isSkinUnlockedByStats(skin)) {
-      unlockedSet.add(skin.id);
+      unlockedHeartsSet.add(skin.id);
       changed = true;
       if (!silent) {
         enqueueToast({
@@ -708,10 +755,27 @@ function syncSkinUnlocks(userId, { silent = false } = {}) {
     }
   });
 
+  CONFIG.BG_SKINS.forEach((skin) => {
+    if (unlockedBgsSet.has(skin.id)) return;
+    if (isSkinUnlockedByStats(skin)) {
+      unlockedBgsSet.add(skin.id);
+      changed = true;
+      if (!silent) {
+        enqueueToast({
+          kind: 'achievement',
+          text: `Открыт фон: ${skin.name}`,
+          duration: CONFIG.ACHIEVEMENT_TOAST_MS
+        });
+      }
+    }
+  });
+
   if (changed) {
-    skinState.unlockedHearts = Array.from(unlockedSet);
+    skinState.unlockedHearts = Array.from(unlockedHeartsSet);
+    skinState.unlockedBgs = Array.from(unlockedBgsSet);
     saveSkins(userId);
     renderInventoryHearts();
+    renderInventoryBgs();
   }
 }
 
@@ -729,7 +793,9 @@ function loadSkins(userId) {
 
   syncSkinUnlocks(userId, { silent: true });
   applyHeartSkin();
+  applyBgSkin();
   renderInventoryHearts();
+  renderInventoryBgs();
 
   try {
     tg?.CloudStorage?.getItem(SKINS_CLOUD_KEY, (err, value) => {
@@ -738,7 +804,9 @@ function loadSkins(userId) {
         mergeSkinPayload(JSON.parse(value), { preferRemoteActive: !hasLocalSkinsSnapshot });
         syncSkinUnlocks(userId, { silent: true });
         applyHeartSkin();
+        applyBgSkin();
         renderInventoryHearts();
+        renderInventoryBgs();
         if (userId) {
           localStorage.setItem(getLocalKey('skins', userId), JSON.stringify(skinState));
         }
@@ -755,6 +823,60 @@ function equipHeartSkin(skinId, userId) {
   saveSkins(userId);
   renderInventoryHearts();
   return true;
+}
+
+function equipBgSkin(skinId, userId) {
+  if (!isValidBgSkinId(skinId)) return false;
+  if (!skinState.unlockedBgs.includes(skinId)) return false;
+
+  skinState.activeBgSkin = skinId;
+  saveSkins(userId);
+  renderInventoryBgs();
+  return true;
+}
+
+function renderInventoryBgs() {
+  if (!bgSkinsGrid) return;
+  bgSkinsGrid.innerHTML = '';
+
+  CONFIG.BG_SKINS.forEach((skin) => {
+    const isUnlocked = skinState.unlockedBgs.includes(skin.id);
+    const isActive = isUnlocked && skinState.activeBgSkin === skin.id;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'skin-item';
+    if (isActive) btn.classList.add('skin-item--active');
+    if (!isUnlocked) btn.classList.add('skin-item--locked');
+    btn.disabled = !isUnlocked;
+    btn.setAttribute('aria-pressed', String(isActive));
+
+    const lockHtml = isUnlocked
+      ? ''
+      : `<span class="skin-lock-badge" aria-hidden="true"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zm-6 0V7a2 2 0 0 1 4 0v3h-4z"/></svg></span>`;
+
+    const hintHtml = !isUnlocked && skin.unlockLabel
+      ? `<span class="skin-hint">${skin.unlockLabel}</span>`
+      : '';
+
+    btn.innerHTML = `
+      <span class="skin-circle skin-circle--bg-${skin.id}" aria-hidden="true">
+        ${lockHtml}
+      </span>
+      <span class="skin-name">${skin.name}</span>
+      ${hintHtml}
+    `;
+
+    if (isUnlocked) {
+      btn.addEventListener('click', () => {
+        const user = getTelegramUser();
+        haptic('light');
+        equipBgSkin(skin.id, user?.userId);
+      });
+    }
+
+    bgSkinsGrid.appendChild(btn);
+  });
 }
 
 function renderInventoryHearts() {
@@ -818,6 +940,8 @@ function getLockedAchievementGoal(ach) {
       return `Сделать ${ach.threshold} ${pluralize(ach.threshold, ['крит', 'крита', 'критов'])}`;
     case 'likes_no_profile':
       return 'Секретная ачивка — ???';
+    case 'pride_click':
+      return 'Перейти по ссылке PRIDE СКВАД';
     default:
       return 'Скрытая ачивка';
   }
@@ -825,7 +949,8 @@ function getLockedAchievementGoal(ach) {
 
 function getAchievementProgress(ach) {
   if (ach.type === 'likes_no_profile') return null;
-  const rawCurrent = Number(stats[ach.type]) || 0;
+  const statKey = ach.type === 'pride_click' ? 'prideClicks' : ach.type;
+  const rawCurrent = Number(stats[statKey]) || 0;
   const current = Math.min(rawCurrent, ach.threshold);
   const pct = ach.threshold > 0 ? Math.min(100, Math.round((current / ach.threshold) * 100)) : 0;
 
@@ -898,6 +1023,9 @@ function setInventoryTab(tabName) {
   if (inventorySheet) {
     inventorySheet.classList.toggle('inventory-sheet--tall', tabName === 'achievements');
   }
+  if (tabName === 'bg') {
+    renderInventoryBgs();
+  }
   if (tabName === 'achievements') {
     renderInventoryAchievements();
   }
@@ -908,6 +1036,7 @@ function openInventory() {
   clearTimeout(inventoryCloseTimer);
   isInventoryOpen = true;
   renderInventoryHearts();
+  renderInventoryBgs();
   if (activeInventoryTab === 'achievements') {
     renderInventoryAchievements();
   }
@@ -1816,6 +1945,11 @@ const brandCreditLink = document.getElementById('brand-credit-link');
 if (brandCreditLink) {
   brandCreditLink.addEventListener('click', (e) => {
     haptic('light');
+    const user = getTelegramUser();
+    stats.prideClicks = Math.max(Number(stats.prideClicks) || 0, 1);
+    saveStats(user?.userId);
+    checkAchievements(user?.userId);
+    syncSkinUnlocks(user?.userId, { silent: false });
     if (tg?.openLink && tg.platform && tg.platform !== 'unknown') {
       e.preventDefault();
       try {
@@ -1919,7 +2053,9 @@ function launchConfetti(matchType = 'classic') {
 function bootstrap() {
   syncPhotosFromGitHub();
   applyHeartSkin();
+  applyBgSkin();
   renderInventoryHearts();
+  renderInventoryBgs();
 
   const user = getTelegramUser();
   if (!user) return;
