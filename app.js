@@ -109,12 +109,26 @@ const CONFIG = {
   ],
   LEGENDARY_SUBTITLE: 'Ты нашёл легендарного Тимофея',
   ACHIEVEMENTS: [
-    { id: 'likes_10', type: 'likes', threshold: 10, text: '10 ♥ — ну, уже не миссклик' },
-    { id: 'likes_25', type: 'likes', threshold: 25, text: '25 ♥ — фан-клуб официально открыт' },
-    { id: 'likes_50', type: 'likes', threshold: 50, text: '50 ♥ — ладно, пора заполнить анкету' },
-    { id: 'likes_100', type: 'likes', threshold: 100, text: '100 ♥ — рекорд настойчивости' },
-    { id: 'matches_5', type: 'matches', threshold: 5, text: '5 мэтчей — стабильно выбираешь меня' },
-    { id: 'ssr_1', type: 'ssr', threshold: 1, text: 'SSR открыт: легендарный Тимофей твой' }
+    // По лайкам
+    { id: 'likes_25', type: 'likes', threshold: 25, text: '25 ♥ — Ну, уже не миссклик' },
+    { id: 'likes_100', type: 'likes', threshold: 100, text: '100 ♥ — Разогрев окончен' },
+    { id: 'likes_250', type: 'likes', threshold: 250, text: '250 ♥ — Покажи мне сильнее свою любовь' },
+    { id: 'likes_500', type: 'likes', threshold: 500, text: '500 ♥ — Пора выдать тебе талон к психологу' },
+    { id: 'likes_1000', type: 'likes', threshold: 1000, text: '1000 ♥ — Настолько ты меня хочешь?' },
+    { id: 'likes_2500', type: 'likes', threshold: 2500, text: '2500 ♥ — Можно уже было и нюдсы отправить' },
+    // По мэтчам
+    { id: 'matches_10', type: 'matches', threshold: 10, text: '10 мэтчей — Стабильность признак мастерства' },
+    { id: 'matches_30', type: 'matches', threshold: 30, text: '30 мэтчей — Мы уже почти в браке' },
+    { id: 'matches_100', type: 'matches', threshold: 100, text: '100 мэтчей — Ты уже покупаешь билеты в Испанию?' },
+    // По редкости (SSR)
+    { id: 'ssr_1', type: 'ssr', threshold: 1, text: 'SSR открыт: легендарный Тимофей твой' },
+    { id: 'ssr_3', type: 'ssr', threshold: 3, text: '3 SSR — либо удача, либо слишком много свободного времени' },
+    { id: 'ssr_5', type: 'ssr', threshold: 5, text: '5 SSR — Приглашаю тебя в казино, мне не хватает денег на квартиру' },
+    // По критам
+    { id: 'crits_10', type: 'crits', threshold: 10, text: '10 критов — Снайпер сердец' },
+    { id: 'crits_25', type: 'crits', threshold: 25, text: '25 критов — ты вообще законно свайпаешь?' },
+    // Скрытая (только если анкета не заполнена)
+    { id: 'incognito_200', type: 'likes_no_profile', threshold: 200, text: '200 ♥ и всё ещё инкогнито? Смело' }
   ],
   PHOTO_MAX_SIDE: 1080,
   PHOTO_QUALITY: 0.78,
@@ -369,8 +383,8 @@ function markProfileSkipped(userId) {
   } catch (_) {}
 }
 
-// Счётчики (включая скрытый ssr)
-let stats = { likes: 0, matches: 0, ssr: 0 };
+// Счётчики (включая скрытые ssr и crits)
+let stats = { likes: 0, matches: 0, ssr: 0, crits: 0 };
 let statsSyncTimer = null;
 
 const statsPillEl = document.getElementById('stats-pill');
@@ -401,6 +415,7 @@ function loadStats(userId) {
         stats.likes = Number(parsed.likes) || 0;
         stats.matches = Number(parsed.matches) || 0;
         stats.ssr = Number(parsed.ssr) || 0;
+        stats.crits = Number(parsed.crits) || 0;
       }
     } catch (_) {}
   }
@@ -414,6 +429,7 @@ function loadStats(userId) {
         stats.likes = Math.max(stats.likes, Number(cloud.likes) || 0);
         stats.matches = Math.max(stats.matches, Number(cloud.matches) || 0);
         stats.ssr = Math.max(stats.ssr, Number(cloud.ssr) || 0);
+        stats.crits = Math.max(stats.crits, Number(cloud.crits) || 0);
         if (userId) {
           localStorage.setItem(getLocalKey('stats', userId), JSON.stringify(stats));
         }
@@ -506,13 +522,26 @@ function saveUnlockedAchievements(userId) {
   }, 600);
 }
 
+function isAchievementMet(ach) {
+  switch (ach.type) {
+    case 'likes':
+    case 'matches':
+    case 'ssr':
+    case 'crits':
+      return (Number(stats[ach.type]) || 0) >= ach.threshold;
+    case 'likes_no_profile':
+      return !isProfileCompleted && (Number(stats.likes) || 0) >= ach.threshold;
+    default:
+      return false;
+  }
+}
+
 function checkAchievements(userId) {
   let newlyUnlocked = false;
 
   CONFIG.ACHIEVEMENTS.forEach((ach) => {
     if (unlockedAchievements.has(ach.id)) return;
-    const currentValue = Number(stats[ach.type]) || 0;
-    if (currentValue >= ach.threshold) {
+    if (isAchievementMet(ach)) {
       unlockedAchievements.add(ach.id);
       newlyUnlocked = true;
       enqueueToast({
@@ -1183,6 +1212,9 @@ function completeSwipe(direction) {
   const likesDelta = isCrit ? CONFIG.CRIT_BONUS : 1;
 
   stats.likes += likesDelta;
+  if (isCrit) {
+    stats.crits += 1;
+  }
   saveStats(user?.userId);
 
   if (isCrit) {
