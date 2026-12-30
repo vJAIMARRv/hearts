@@ -1258,13 +1258,122 @@ body[data-heart-skin="mono"] .heart-btn--deep::after {
   background: rgba(255, 255, 255, 0.8);
 }
 
-.heart-btn svg {
+.heart-btn .heart-svg {
   width: 31px;
   height: 31px;
   transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.heart-btn--pop svg {
+.heart-btn .bomb-svg {
+  display: none;
+  width: 34px;
+  height: 34px;
+  overflow: visible;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.heart-btn-img {
+  display: none;
+  width: 42px;
+  height: 42px;
+  object-fit: contain;
+  pointer-events: none;
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+body[data-heart-mode="image"] .heart-btn .heart-svg,
+body[data-heart-mode="bomb"] .heart-btn .heart-svg {
+  display: none;
+}
+
+body[data-heart-mode="image"] .heart-btn-img {
+  display: block;
+}
+
+body[data-heart-mode="bomb"] .heart-btn .bomb-svg {
+  display: block;
+}
+
+/* Сердце Матильды: левое заметно нежнее/светлее, правое — насыщенная фуксия */
+body[data-heart-skin="fluffy_fuchsia"] #btn-left .heart-btn-img {
+  width: 44px;
+  height: 44px;
+  filter: brightness(1.24) saturate(0.72) hue-rotate(-8deg) drop-shadow(0 4px 8px rgba(255, 118, 186, 0.28));
+}
+
+body[data-heart-skin="fluffy_fuchsia"] #btn-right .heart-btn-img {
+  width: 44px;
+  height: 44px;
+  filter: saturate(1.26) brightness(0.92) drop-shadow(0 4px 10px rgba(212, 20, 118, 0.36));
+}
+
+body[data-heart-skin="fluffy_fuchsia"] .heart-btn--soft::after {
+  border-color: rgba(255, 146, 204, 0.75);
+}
+
+body[data-heart-skin="fluffy_fuchsia"] .heart-btn--deep::after {
+  border-color: rgba(226, 36, 134, 0.65);
+}
+
+/* Скин BOOM: минималистичные векторные бомбы + мини-взрыв при нажатии вместо кольца */
+#btn-left .bomb-body,
+#btn-left .bomb-cap {
+  fill: #4A5466;
+}
+
+#btn-left .bomb-fuse {
+  stroke: #D6A15C;
+}
+
+#btn-left .bomb-spark {
+  fill: #FFB830;
+  filter: drop-shadow(0 0 4px rgba(255, 184, 48, 0.75));
+}
+
+#btn-right .bomb-body,
+#btn-right .bomb-cap {
+  fill: #151922;
+}
+
+#btn-right .bomb-fuse {
+  stroke: #C88A46;
+}
+
+#btn-right .bomb-spark {
+  fill: #FF551F;
+  filter: drop-shadow(0 0 5px rgba(255, 85, 31, 0.8));
+}
+
+body[data-bg-skin="night_stream"] #btn-right .bomb-body {
+  stroke: rgba(255, 255, 255, 0.24);
+  stroke-width: 0.7;
+}
+
+body[data-heart-skin="boom_bombs"] .heart-btn::after {
+  inset: -10px;
+  border: none;
+  border-radius: 0;
+  z-index: -1;
+  background: radial-gradient(circle, rgba(255, 224, 112, 0.85) 0%, rgba(255, 122, 34, 0.75) 58%, rgba(240, 62, 18, 0.45) 100%);
+  clip-path: polygon(
+    50% 0%, 60% 24%, 82% 8%, 74% 33%, 98% 36%, 78% 52%, 94% 74%, 70% 72%,
+    74% 96%, 54% 80%, 42% 98%, 36% 74%, 12% 86%, 24% 62%, 2% 52%, 24% 40%,
+    10% 18%, 34% 26%, 32% 4%, 45% 22%
+  );
+}
+
+body[data-heart-skin="boom_bombs"] .heart-btn--pop::after {
+  animation: boomTapBurst 420ms cubic-bezier(0.18, 0.9, 0.25, 1);
+}
+
+@keyframes boomTapBurst {
+  0% { transform: scale(0.72) rotate(-8deg); opacity: 0.92; }
+  45% { transform: scale(1.18) rotate(6deg); opacity: 0.78; }
+  100% { transform: scale(1.42) rotate(12deg); opacity: 0; }
+}
+
+.heart-btn--pop svg,
+.heart-btn--pop .heart-btn-img {
   animation: heartTapPop 380ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -2133,7 +2242,7 @@ body[data-heart-skin="mono"] .heart-btn--deep::after {
 
 .skins-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 10px 8px;
   align-items: start;
 }
@@ -2204,6 +2313,25 @@ body[data-heart-skin="mono"] .heart-btn--deep::after {
 
 .skin-preview-heart--right {
   transform: translateX(-3px) rotate(8deg);
+  z-index: 2;
+}
+
+.skin-preview-img {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  display: block;
+}
+
+.skin-preview-img--left {
+  transform: translateX(4px) rotate(-8deg);
+  filter: brightness(1.22) saturate(0.74) hue-rotate(-8deg);
+  z-index: 1;
+}
+
+.skin-preview-img--right {
+  transform: translateX(-4px) rotate(8deg);
+  filter: saturate(1.22) brightness(0.94);
   z-index: 2;
 }
 
@@ -2398,6 +2526,7 @@ body[data-heart-skin="mono"] .heart-btn--deep::after {
   #screen-match.match--legendary .match-stage::before,
   #screen-match.match--legendary .match-stage::after,
   .heart-btn--pop svg,
+  .heart-btn--pop .heart-btn-img,
   .heart-btn--pop::after,
   .stats-pill--crit,
   body[data-bg-skin="night_stream"] .blob-1,

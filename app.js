@@ -153,6 +153,8 @@ const CONFIG = {
       phrase: 'Ты уже трогал мою розовую мохнатку?)',
       badge: 'SECRET',
       accentClass: 'swipe-card--egg-matilda',
+      rewardSkinId: 'fluffy_fuchsia',
+      rewardLabel: 'Надеть Сердце Матильды',
       matchTitle: 'SECRET MATCH',
       matchSubtitle: 'Ты поймал Матильду Клещ',
       matchTheme: 'egg-matilda',
@@ -166,6 +168,8 @@ const CONFIG = {
       phrase: 'Тот кто охраняет твою стенку ЙОУ',
       badge: 'BOOM',
       accentClass: 'swipe-card--egg-boom',
+      rewardSkinId: 'boom_bombs',
+      rewardLabel: 'Надеть скин BOOM',
       matchTitle: 'BOOM MATCH',
       matchSubtitle: 'Твоя стенка под надёжной охраной ЙОУ',
       matchTheme: 'egg-boom',
@@ -176,7 +180,24 @@ const CONFIG = {
     { id: 'classic', name: 'Классика', unlockType: 'free', unlockThreshold: 0, unlockLabel: '' },
     { id: 'leopard', name: 'Леопард', unlockType: 'ssr', unlockThreshold: 1, unlockLabel: 'За Legendary Match' },
     { id: 'cosmic', name: 'Космос', unlockType: 'likes', unlockThreshold: 250, unlockLabel: 'За 250 ♥' },
-    { id: 'mono', name: 'Моно', unlockType: 'likes', unlockThreshold: 500, unlockLabel: 'За 500 ♥' }
+    { id: 'mono', name: 'Моно', unlockType: 'likes', unlockThreshold: 500, unlockLabel: 'За 500 ♥' },
+    {
+      id: 'fluffy_fuchsia',
+      name: 'Сердце Матильды',
+      unlockType: 'achievement',
+      unlockAchievementId: 'egg_matilda',
+      unlockLabel: 'За Матильду Клещ',
+      mode: 'image',
+      image: './assets/heart-fluffy.png'
+    },
+    {
+      id: 'boom_bombs',
+      name: 'BOOM',
+      unlockType: 'achievement',
+      unlockAchievementId: 'egg_timoxaboom',
+      unlockLabel: 'За Тимоху BOOM',
+      mode: 'bomb'
+    }
   ],
   BG_SKINS: [
     { id: 'classic', name: 'Классика', unlockType: 'free', unlockThreshold: 0, unlockLabel: '' },
@@ -562,6 +583,7 @@ function loadUnlockedAchievements(userId) {
               JSON.stringify(Array.from(unlockedAchievements))
             );
           }
+          syncSkinUnlocks(userId, { silent: true });
           if (isInventoryOpen) renderInventoryAchievements();
         }
       } catch (_) {}
@@ -686,10 +708,14 @@ function isSkinUnlockedByStats(skin) {
       return (Number(stats.prideClicks) || 0) >= Number(skin.unlockThreshold || 0);
     case 'egg':
       return skinState.caughtEggs.includes(skin.unlockEggId);
+    case 'achievement':
+      return unlockedAchievements.has(skin.unlockAchievementId);
     default:
       return false;
   }
 }
+
+const heartBtnImgs = Array.from(document.querySelectorAll('.heart-btn-img'));
 
 function applyHeartSkin() {
   const validActive =
@@ -699,6 +725,20 @@ function applyHeartSkin() {
       : 'classic';
   skinState.activeHeartSkin = validActive;
   document.body.dataset.heartSkin = validActive;
+
+  const skin = CONFIG.HEART_SKINS.find((item) => item.id === validActive);
+  if (skin?.mode === 'bomb') {
+    document.body.dataset.heartMode = 'bomb';
+  } else if (skin?.image) {
+    document.body.dataset.heartMode = 'image';
+    heartBtnImgs.forEach((img) => {
+      if (img.getAttribute('src') !== skin.image) {
+        img.src = skin.image;
+      }
+    });
+  } else {
+    document.body.dataset.heartMode = 'svg';
+  }
 }
 
 function applyBgSkin() {
@@ -963,12 +1003,37 @@ function renderInventoryHearts() {
       ? `<span class="skin-hint">${skin.unlockLabel}</span>`
       : '';
 
-    btn.innerHTML = `
-      <span class="skin-circle" aria-hidden="true">
-        <span class="skin-preview-hearts">
+    let previewHtml = '';
+    if (skin.mode === 'bomb') {
+      previewHtml = `<span class="skin-preview-hearts">
+          <svg class="skin-preview-heart skin-preview-heart--left" viewBox="0 0 24 24">
+            <path d="M13.2 7.2c.6-1.7 2-2.7 3.8-2.6" fill="none" stroke="#D6A15C" stroke-width="1.8" stroke-linecap="round"/>
+            <rect x="8.8" y="6.4" width="4.4" height="2.6" rx="1" transform="rotate(-12 11 7.7)" fill="#4A5466"/>
+            <circle cx="10.4" cy="14.4" r="6.8" fill="#4A5466"/>
+            <path d="M18.3 1.4l.7 2 2-.4-1.4 1.6 1.5 1.5-2-.3-.6 2-.9-1.9-2 .3 1.4-1.6-1.4-1.5 2 .3z" fill="#FFB830"/>
+          </svg>
+          <svg class="skin-preview-heart skin-preview-heart--right" viewBox="0 0 24 24">
+            <path d="M13.2 7.2c.6-1.7 2-2.7 3.8-2.6" fill="none" stroke="#C88A46" stroke-width="1.8" stroke-linecap="round"/>
+            <rect x="8.8" y="6.4" width="4.4" height="2.6" rx="1" transform="rotate(-12 11 7.7)" fill="#151922"/>
+            <circle cx="10.4" cy="14.4" r="6.8" fill="#151922"/>
+            <path d="M18.3 1.4l.7 2 2-.4-1.4 1.6 1.5 1.5-2-.3-.6 2-.9-1.9-2 .3 1.4-1.6-1.4-1.5 2 .3z" fill="#FF551F"/>
+          </svg>
+        </span>`;
+    } else if (skin.image) {
+      previewHtml = `<span class="skin-preview-hearts">
+          <img class="skin-preview-img skin-preview-img--left" src="${skin.image}" alt="" />
+          <img class="skin-preview-img skin-preview-img--right" src="${skin.image}" alt="" />
+        </span>`;
+    } else {
+      previewHtml = `<span class="skin-preview-hearts">
           <svg class="skin-preview-heart skin-preview-heart--left" viewBox="0 0 24 24"><path fill="${fills.left}" d="${HEART_SVG_PATH}"/></svg>
           <svg class="skin-preview-heart skin-preview-heart--right" viewBox="0 0 24 24"><path fill="${fills.right}" d="${HEART_SVG_PATH}"/></svg>
-        </span>
+        </span>`;
+    }
+
+    btn.innerHTML = `
+      <span class="skin-circle" aria-hidden="true">
+        ${previewHtml}
         ${lockHtml}
       </span>
       <span class="skin-name">${skin.name}</span>
@@ -2047,17 +2112,31 @@ function openMatchScreen(matchType = 'classic', matchedPhoto = '', specialCard =
     }
   }
 
-  // Мгновенная награда на LEGENDARY MATCH: надеть леопардовые сердца (если ещё не надеты)
-  const showLeopardReward = isLegendary && skinState.activeHeartSkin !== 'leopard';
+  // Мгновенная награда на LEGENDARY MATCH (леопард) или спец-мэтчах EGGS (фуксия / бомбы)
+  let rewardSkinId = '';
+  let rewardLabel = '';
+  if (isLegendary && skinState.activeHeartSkin !== 'leopard') {
+    rewardSkinId = 'leopard';
+    rewardLabel = 'Надеть леопардовые сердца';
+  } else if (
+    specialCard?.rewardSkinId &&
+    skinState.activeHeartSkin !== specialCard.rewardSkinId
+  ) {
+    rewardSkinId = specialCard.rewardSkinId;
+    rewardLabel = specialCard.rewardLabel || 'Надеть скин';
+  }
+
+  const showSkinReward = Boolean(rewardSkinId);
   if (btnMatchEquipLeopard) {
     btnMatchEquipLeopard.disabled = false;
-    btnMatchEquipLeopard.textContent = 'Надеть леопардовые сердца';
-    btnMatchEquipLeopard.hidden = !showLeopardReward;
+    btnMatchEquipLeopard.dataset.rewardSkinId = rewardSkinId;
+    btnMatchEquipLeopard.textContent = rewardLabel || 'Надеть леопардовые сердца';
+    btnMatchEquipLeopard.hidden = !showSkinReward;
   }
 
   // Мягкий байт заполнить анкету (~28% шанс, только если анкета не заполнена и нет награды-ссылки)
   const shouldShowBait =
-    !showLeopardReward && !isProfileCompleted && Math.random() < CONFIG.MATCH_REMINDER_CHANCE;
+    !showSkinReward && !isProfileCompleted && Math.random() < CONFIG.MATCH_REMINDER_CHANCE;
   btnMatchBait.hidden = !shouldShowBait;
 
   showScreen('match');
@@ -2081,11 +2160,12 @@ btnMatchBait.addEventListener('click', () => {
 
 if (btnMatchEquipLeopard) {
   btnMatchEquipLeopard.addEventListener('click', () => {
+    const targetSkinId = btnMatchEquipLeopard.dataset.rewardSkinId || 'leopard';
     const user = getTelegramUser();
-    if (!skinState.unlockedHearts.includes('leopard')) {
-      skinState.unlockedHearts.push('leopard');
+    if (!skinState.unlockedHearts.includes(targetSkinId)) {
+      skinState.unlockedHearts.push(targetSkinId);
     }
-    equipHeartSkin('leopard', user?.userId);
+    equipHeartSkin(targetSkinId, user?.userId);
     haptic('light');
     btnMatchEquipLeopard.textContent = 'Надето ✓';
     btnMatchEquipLeopard.disabled = true;
