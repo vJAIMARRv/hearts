@@ -442,6 +442,7 @@ function loadStats(userId) {
         }
         renderStats();
         syncSkinUnlocks(userId, { silent: true });
+        if (isInventoryOpen) renderInventoryAchievements();
       } catch (_) {}
     });
   } catch (_) {}
@@ -506,6 +507,7 @@ function loadUnlockedAchievements(userId) {
               JSON.stringify(Array.from(unlockedAchievements))
             );
           }
+          if (isInventoryOpen) renderInventoryAchievements();
         }
       } catch (_) {}
     });
@@ -562,6 +564,7 @@ function checkAchievements(userId) {
 
   if (newlyUnlocked) {
     saveUnlockedAchievements(userId);
+    if (isInventoryOpen) renderInventoryAchievements();
   }
 }
 
@@ -593,8 +596,12 @@ const heartSkinsGrid = document.getElementById('heart-skins-grid');
 const sheetTabs = Array.from(document.querySelectorAll('.sheet-tab'));
 const panelHearts = document.getElementById('panel-hearts');
 const panelBg = document.getElementById('panel-bg');
+const panelAchievements = document.getElementById('panel-achievements');
+const achievementsSummaryEl = document.getElementById('achievements-summary');
+const achievementsListEl = document.getElementById('achievements-list');
 
 let isInventoryOpen = false;
+let activeInventoryTab = 'hearts';
 let inventoryCloseTimer = null;
 
 function isValidHeartSkinId(id) {
@@ -799,7 +806,87 @@ function renderInventoryHearts() {
   });
 }
 
+function getLockedAchievementGoal(ach) {
+  switch (ach.type) {
+    case 'likes':
+      return `Набрать ${ach.threshold} ♥`;
+    case 'matches':
+      return `Поймать ${ach.threshold} ${pluralize(ach.threshold, ['мэтч', 'мэтча', 'мэтчей'])}`;
+    case 'ssr':
+      return `Поймать ${ach.threshold} Legendary Match`;
+    case 'crits':
+      return `Сделать ${ach.threshold} ${pluralize(ach.threshold, ['крит', 'крита', 'критов'])}`;
+    case 'likes_no_profile':
+      return 'Секретная ачивка — ???';
+    default:
+      return 'Скрытая ачивка';
+  }
+}
+
+function getAchievementProgress(ach) {
+  if (ach.type === 'likes_no_profile') return null;
+  const rawCurrent = Number(stats[ach.type]) || 0;
+  const current = Math.min(rawCurrent, ach.threshold);
+  const pct = ach.threshold > 0 ? Math.min(100, Math.round((current / ach.threshold) * 100)) : 0;
+
+  let unit = '';
+  if (ach.type === 'likes') unit = ' ♥';
+  else if (ach.type === 'ssr') unit = ' SSR';
+
+  return {
+    pct,
+    label: `${current} / ${ach.threshold}${unit}`
+  };
+}
+
+function renderInventoryAchievements() {
+  if (!achievementsListEl || !achievementsSummaryEl) return;
+
+  const total = CONFIG.ACHIEVEMENTS.length;
+  const unlockedCount = CONFIG.ACHIEVEMENTS.filter((ach) =>
+    unlockedAchievements.has(ach.id)
+  ).length;
+  achievementsSummaryEl.textContent = `Открыто ${unlockedCount} из ${total}`;
+
+  achievementsListEl.innerHTML = '';
+
+  CONFIG.ACHIEVEMENTS.forEach((ach) => {
+    const isUnlocked = unlockedAchievements.has(ach.id);
+    const isSecret = ach.type === 'likes_no_profile';
+
+    const item = document.createElement('div');
+    item.className = `ach-item ${isUnlocked ? 'ach-item--unlocked' : 'ach-item--locked'}`;
+
+    const statusIcon = isUnlocked
+      ? '✓'
+      : isSecret
+      ? '?'
+      : '<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zm-6 0V7a2 2 0 0 1 4 0v3h-4z"/></svg>';
+
+    const title = isUnlocked ? ach.text : getLockedAchievementGoal(ach);
+    const progress = !isUnlocked ? getAchievementProgress(ach) : null;
+
+    const progressHtml = progress
+      ? `<div class="ach-progress-row">
+           <div class="ach-progress-bar"><div class="ach-progress-fill" style="width:${progress.pct}%"></div></div>
+           <span class="ach-progress-text">${progress.label}</span>
+         </div>`
+      : '';
+
+    item.innerHTML = `
+      <span class="ach-status" aria-hidden="true">${statusIcon}</span>
+      <div class="ach-body">
+        <div class="ach-title"></div>
+        ${progressHtml}
+      </div>
+    `;
+    item.querySelector('.ach-title').textContent = title;
+    achievementsListEl.appendChild(item);
+  });
+}
+
 function setInventoryTab(tabName) {
+  activeInventoryTab = tabName;
   sheetTabs.forEach((tab) => {
     const active = tab.dataset.tab === tabName;
     tab.classList.toggle('sheet-tab--active', active);
@@ -807,6 +894,13 @@ function setInventoryTab(tabName) {
   });
   if (panelHearts) panelHearts.hidden = tabName !== 'hearts';
   if (panelBg) panelBg.hidden = tabName !== 'bg';
+  if (panelAchievements) panelAchievements.hidden = tabName !== 'achievements';
+  if (inventorySheet) {
+    inventorySheet.classList.toggle('inventory-sheet--tall', tabName === 'achievements');
+  }
+  if (tabName === 'achievements') {
+    renderInventoryAchievements();
+  }
 }
 
 function openInventory() {
@@ -814,6 +908,9 @@ function openInventory() {
   clearTimeout(inventoryCloseTimer);
   isInventoryOpen = true;
   renderInventoryHearts();
+  if (activeInventoryTab === 'achievements') {
+    renderInventoryAchievements();
+  }
 
   inventoryBackdrop.hidden = false;
   inventorySheet.hidden = false;

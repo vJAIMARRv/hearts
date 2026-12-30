@@ -11,7 +11,7 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="stylesheet" href="style.css?v=9" />
   <link rel="preload" as="image" href="./assets/leopard.jpg" />
 </head>
 <body data-heart-skin="classic">
@@ -304,6 +304,14 @@
             aria-selected="false"
             data-tab="bg"
           >Фон</button>
+          <button
+            id="tab-achievements"
+            class="sheet-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="achievements"
+          >Ачивки</button>
         </div>
         <h2 id="inventory-title" class="sr-only">Инвентарь</h2>
         <button id="btn-close-inventory" class="sheet-close-btn" type="button" aria-label="Закрыть инвентарь">×</button>
@@ -330,6 +338,11 @@
           </div>
         </div>
       </div>
+
+      <div id="panel-achievements" class="sheet-panel" role="tabpanel" aria-labelledby="tab-achievements" hidden>
+        <div id="achievements-summary" class="ach-summary">Открыто 0 из 15</div>
+        <div id="achievements-list" class="ach-list"></div>
+      </div>
     </aside>
 
     <footer class="brand-credit">
@@ -343,6 +356,6 @@
     </footer>
   </main>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 </body>
 </html>
