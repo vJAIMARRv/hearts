@@ -11,9 +11,58 @@
   <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
 
   <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="stylesheet" href="style.css?v=7" />
+  <link rel="stylesheet" href="style.css?v=8" />
+  <link rel="preload" as="image" href="./assets/leopard.jpg" />
 </head>
-<body>
+<body data-heart-skin="classic">
+  <!-- Общие SVG-текстуры и градиенты для скинов сердец (скрыты без display:none для iOS/WKWebView) -->
+  <svg class="svg-defs" aria-hidden="true" focusable="false">
+    <defs>
+      <!-- Мягкий светотеневой объём поверх леопарда под эстетику Liquid Glass -->
+      <linearGradient id="heart-skin-leopard-gloss" x1="15%" y1="0%" x2="85%" y2="100%">
+        <stop offset="0%" stop-color="#FFF5E4" stop-opacity="0.28" />
+        <stop offset="42%" stop-color="#FFF5E4" stop-opacity="0" />
+        <stop offset="100%" stop-color="#220E04" stop-opacity="0.32" />
+      </linearGradient>
+
+      <!-- Леопард: левое сердце (крупнее пятна, чуть глубже и темнее + мягкий объём) -->
+      <pattern id="heart-skin-leopard-left" patternUnits="userSpaceOnUse" width="24" height="24">
+        <image href="./assets/leopard.jpg" x="-8" y="-7" width="38" height="38" preserveAspectRatio="xMidYMid slice" />
+        <rect width="24" height="24" fill="#231005" fill-opacity="0.26" />
+        <rect width="24" height="24" fill="url(#heart-skin-leopard-gloss)" />
+      </pattern>
+
+      <!-- Леопард: правое сердце (тёплое золотисто-янтарное, крупнее пятна + мягкий объём) -->
+      <pattern id="heart-skin-leopard-right" patternUnits="userSpaceOnUse" width="24" height="24">
+        <image href="./assets/leopard.jpg" x="-4" y="-5" width="34" height="34" preserveAspectRatio="xMidYMid slice" />
+        <rect width="24" height="24" fill="url(#heart-skin-leopard-gloss)" />
+      </pattern>
+
+      <!-- Космос: небесно-сиреневые градиенты -->
+      <linearGradient id="heart-skin-cosmic-left" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#84CEFF" />
+        <stop offset="52%" stop-color="#B69CFF" />
+        <stop offset="100%" stop-color="#E4B8FF" />
+      </linearGradient>
+      <linearGradient id="heart-skin-cosmic-right" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#3E8BFF" />
+        <stop offset="50%" stop-color="#7B5BFF" />
+        <stop offset="100%" stop-color="#C86BFF" />
+      </linearGradient>
+
+      <!-- Моно: строгий чёрно-серебристый градиент -->
+      <linearGradient id="heart-skin-mono-left" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#E6EBF1" />
+        <stop offset="52%" stop-color="#A6B0BC" />
+        <stop offset="100%" stop-color="#6A7380" />
+      </linearGradient>
+      <linearGradient id="heart-skin-mono-right" x1="0%" y1="0%" x2="100%" y2="100%">
+        <stop offset="0%" stop-color="#525A66" />
+        <stop offset="48%" stop-color="#1E232B" />
+        <stop offset="100%" stop-color="#0A0D12" />
+      </linearGradient>
+    </defs>
+  </svg>
   <div class="ambient-bg" aria-hidden="true">
     <div class="blob blob-1"></div>
     <div class="blob blob-2"></div>
@@ -115,12 +164,21 @@
           </span>
         </div>
 
-        <button id="btn-edit-profile" class="icon-btn glass" type="button" aria-label="Редактировать анкету">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M12 20h9" />
-            <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-          </svg>
-        </button>
+        <div class="top-bar-actions">
+          <button id="btn-inventory" class="icon-btn glass" type="button" aria-label="Инвентарь" aria-haspopup="dialog" aria-controls="inventory-sheet">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9L12 3z" />
+              <path d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z" />
+            </svg>
+          </button>
+
+          <button id="btn-edit-profile" class="icon-btn glass" type="button" aria-label="Редактировать анкету">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 20h9" />
+              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
+            </svg>
+          </button>
+        </div>
       </div>
 
       <!-- Универсальный стеклянный тост (напоминание при перезаходе + ачивки) -->
@@ -134,13 +192,13 @@
       <div class="actions">
         <button id="btn-left" class="heart-btn heart-btn--soft glass" type="button" aria-label="Лайк">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#FF9DB8" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            <path class="heart-svg-path" fill="#FF9DB8" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
           </svg>
         </button>
 
         <button id="btn-right" class="heart-btn heart-btn--deep glass" type="button" aria-label="Лайк">
           <svg viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="#F32659" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
+            <path class="heart-svg-path" fill="#F32659" d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/>
           </svg>
         </button>
       </div>
@@ -205,12 +263,74 @@
             <span class="cta-arrow" aria-hidden="true">→</span>
           </button>
 
+          <button id="btn-match-equip-leopard" class="subtle-link match-bait-btn" type="button" hidden>
+            Надеть леопардовые сердца
+          </button>
+
           <button id="btn-match-bait" class="subtle-link match-bait-btn" type="button" hidden>
             Может, ты всё-таки хочешь поделиться контактом с Тимошкой?)
           </button>
         </div>
       </div>
     </section>
+
+    <!-- Шторка «Инвентарь» (вынесена за пределы #screen-swipe) -->
+    <div id="inventory-backdrop" class="sheet-backdrop" hidden></div>
+    <aside
+      id="inventory-sheet"
+      class="inventory-sheet glass"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="inventory-title"
+      aria-hidden="true"
+      hidden
+    >
+      <div class="sheet-handle" aria-hidden="true"></div>
+      <div class="sheet-header">
+        <div class="sheet-tabs" role="tablist" aria-label="Категории инвентаря">
+          <button
+            id="tab-hearts"
+            class="sheet-tab sheet-tab--active"
+            type="button"
+            role="tab"
+            aria-selected="true"
+            data-tab="hearts"
+          >Сердца</button>
+          <button
+            id="tab-bg"
+            class="sheet-tab"
+            type="button"
+            role="tab"
+            aria-selected="false"
+            data-tab="bg"
+          >Фон</button>
+        </div>
+        <h2 id="inventory-title" class="sr-only">Инвентарь</h2>
+        <button id="btn-close-inventory" class="sheet-close-btn" type="button" aria-label="Закрыть инвентарь">×</button>
+      </div>
+
+      <div id="panel-hearts" class="sheet-panel" role="tabpanel" aria-labelledby="tab-hearts">
+        <div id="heart-skins-grid" class="skins-grid"></div>
+      </div>
+
+      <div id="panel-bg" class="sheet-panel" role="tabpanel" aria-labelledby="tab-bg" hidden>
+        <div class="skins-grid skins-grid--bg">
+          <div class="skin-item skin-item--active">
+            <span class="skin-circle skin-circle--bg-classic" aria-hidden="true"></span>
+            <span class="skin-name">Классика</span>
+          </div>
+          <div class="skin-item skin-item--locked skin-item--soon" aria-disabled="true">
+            <span class="skin-circle skin-circle--bg-soon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" class="skin-lock-icon">
+                <path fill="currentColor" d="M17 10h-1V7a4 4 0 0 0-8 0v3H7a2 2 0 0 0-2 2v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7a2 2 0 0 0-2-2zm-6 0V7a2 2 0 0 1 4 0v3h-4z"/>
+              </svg>
+            </span>
+            <span class="skin-name">Скоро</span>
+            <span class="skin-hint">Скоро за уникальные мэтчи</span>
+          </div>
+        </div>
+      </div>
+    </aside>
 
     <footer class="brand-credit">
       <a
@@ -223,6 +343,6 @@
     </footer>
   </main>
 
-  <script src="app.js?v=9"></script>
+  <script src="app.js?v=10"></script>
 </body>
 </html>
